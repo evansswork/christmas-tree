@@ -9,7 +9,7 @@ const $ = (s) => document.querySelector(s),
 const renderer = new T.WebGLRenderer({ canvas, antialias: true }),
   camera = new T.PerspectiveCamera(48, 1, 0.05, 150);
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -111,7 +111,16 @@ const warm = lit(0xffcc73),
 outside.background = new T.Color(0x06132b);
 outside.add(new T.HemisphereLight(0xadcfff, 0xffc47c, 1.1));
 add(outside, new T.DirectionalLight(0xffd490, 2), -4, 6, -3);
-const chalet = new T.TextureLoader().load("/chalet.jpg");
+const loader = new T.TextureLoader();
+const [chalet, reflections] = await Promise.all(
+  ["/chalet.jpg", "/hall.jpg"].map((path) => loader.loadAsync(path)),
+).catch((err) => {
+  $("#start").textContent = "Gagal memuat · Coba lagi";
+  $("#start").disabled = false;
+  $("#start").onclick = () => location.reload();
+  throw err;
+});
+chalet.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 chalet.colorSpace = T.SRGBColorSpace;
 const plane = new T.PlaneGeometry();
 // Project the image onto the facade, roof, balcony and snow-covered approach.
@@ -123,7 +132,7 @@ for (let i = 0; i < pos.count; i++) {
   const roof = y - 0.01 + Math.abs(x) * 0.51;
   const depth =
     y < -4.48
-      ? 3.157 + (-4.48 - y) * 6.3
+      ? 3.157 + (-4.48 - y) * 9.4
       : y < -3.22
         ? 11.22 * (1 + 3.22 / y)
         : Math.abs(x) < 4.24 && roof > 1.22 && roof < 1.58
@@ -134,27 +143,51 @@ for (let i = 0; i < pos.count; i++) {
   const k = 1 - depth / 11.22;
   pos.setXYZ(i, x * (y < -4.48 ? 0.72 : k), y < -3.22 ? -3.22 : y * k, depth);
 }
-add(
-  outside,
-  new T.Mesh(
-    facade,
-    new T.MeshBasicMaterial({ map: chalet, side: T.DoubleSide }),
-  ),
-);
+// Cut the doorway out of the projected facade. The hall is drawn behind it.
+const siding = new T.MeshBasicMaterial({ map: chalet, side: T.DoubleSide });
+siding.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `
+ if(abs(vMapUv.x-.4982)<.0252 && abs(vMapUv.y-.25)<.0694)discard;
+ #include <map_fragment>`,
+  );
+};
+add(outside, new T.Mesh(facade, siding));
 // Door edges in the chalet photograph, expressed in world units.
 const doorway = group(outside, -0.032, -2.5, 0.012);
 const hinge = group(doorway, -0.45, 0, 0.004);
-const panel = chalet.clone();
-panel.repeat.set(85 / 1672, 131 / 941);
-panel.offset.set(790 / 1672, 171 / 941);
-chalet.onUpdate = () => {
-  panel.needsUpdate = true;
-  chalet.onUpdate = null;
-};
+// Use a separate wood surface so the raised wreath is not baked into the door.
+const panel = texture((c) => {
+  for (let n = 0; n < 8; n++) {
+    const x = n * 64;
+    const gradient = c.createLinearGradient(x, 0, x + 64, 0);
+    gradient.addColorStop(0, "#58250e");
+    gradient.addColorStop(0.05, "#a35829");
+    gradient.addColorStop(0.1, "#965022");
+    gradient.addColorStop(1, "#713316");
+    c.fillStyle = gradient;
+    c.fillRect(x, 0, 64, 512);
+    for (let i = 0; i < 180; i++) {
+      const u = x + r() * 64,
+        v = r() * 640 - 135;
+      c.strokeStyle = r() < 0.5 ? "#38100626" : "#ffbe6326";
+      c.lineWidth = 0.3 + r();
+      c.beginPath();
+      c.moveTo(u, v);
+      c.bezierCurveTo(u + 6, v + 48, u - 5, v + 80, u, v + 140);
+      c.stroke();
+    }
+  }
+});
+for (const side of [-1, 1])
+  box(hinge, 0x88451f, 0.45 + side * 0.408, 0, 0.008, 0.082, 1.39, 0.026);
+for (const y of [0.62, -0.62, -0.214])
+  box(hinge, 0x88451f, 0.45, y, 0.008, 0.78, 0.081, 0.026);
 mesh(
   hinge,
   plane,
-  new T.MeshBasicMaterial({ map: panel, side: T.DoubleSide }),
+  new T.MeshStandardMaterial({ map: panel, side: T.DoubleSide }),
   0.45,
   0,
   0,
@@ -162,8 +195,102 @@ mesh(
   1.39,
   1,
 );
-const light = mesh(doorway, plane, white, 0, 0, 0, 0.9, 1.39, 1);
-const spill = glow(doorway, 0, 0, 0.02, 3, 0xffbe62);
+// Timber reveal, brass hardware and threshold remain in front of the room.
+for (const side of [-1, 1]) {
+  box(doorway, 0x4a210e, side * 0.466, 0, 0, 0.038, 1.46, 0.09);
+  box(doorway, 0x92603a, side * 0.493, 0, 0.04, 0.019, 1.46, 0.025);
+}
+box(doorway, 0x482611, 0, 0.711, 0.01, 1.01, 0.04, 0.11);
+box(doorway, 0x835127, 0, -0.701, 0.01, 1, 0.032, 0.105);
+box(hinge, 0x482109, 0.45, 0, -0.027, 0.899, 1.39, 0.05);
+box(hinge, 0x4d2810, 0.823, -0.08, 0.008, 0.048, 0.151, 0.018);
+ball(hinge, 0xdca64c, 0.823, -0.062, 0.038, 0.03);
+// Raised mouldings, evergreen wreath and sconces give the close-up real depth.
+const wreath = group(hinge, 0.45, 0.26, 0.024);
+for (let j = 0; j < 78; j++) {
+  const a = (j * tau) / 78;
+  ball(
+    wreath,
+    j % 9 === 0 ? 0xb91316 : j % 2 ? 0x194325 : 0x0d321b,
+    0.171 * sin(a),
+    0.171 * cos(a),
+    0.015,
+    0.028,
+    0.037,
+    0.024,
+  ).rotation.z = -a;
+  if (j % 6 === 0)
+    ball(wreath, warm, 0.169 * sin(a), 0.169 * cos(a), 0.044, 0.009);
+}
+batch(wreath);
+for (const side of [-1, 1]) {
+  const bow = ball(
+    hinge,
+    0xb60711,
+    0.45 + side * 0.061,
+    0.084,
+    0.088,
+    0.071,
+    0.04,
+    0.025,
+  );
+  bow.rotation.z = side * 0.4;
+  box(
+    hinge,
+    0xb60711,
+    0.45 + side * 0.035,
+    -0.022,
+    0.055,
+    0.053,
+    0.24,
+    0.016,
+  ).rotation.z = side * 0.21;
+  const lamp = group(doorway, side * 0.77, 0.39, 0.072);
+  box(lamp, 0x351a0e, 0, 0, 0, 0.132, 0.235, 0.085);
+  box(lamp, white, 0, 0, 0.05, 0.11, 0.18, 0.065);
+  for (const s of [-1, 1])
+    box(lamp, 0x39220d, s * 0.052, 0, 0.088, 0.009, 0.19, 0.008);
+  mesh(
+    lamp,
+    new T.CylinderGeometry(0.021, 0.125, 0.09, 4),
+    0x4f321d,
+    0,
+    0.14,
+    0.029,
+    1,
+    1,
+    1,
+  ).rotation.y = pi / 4;
+  glow(lamp, 0, 0, 0.102, 0.73, 0xffae47);
+  add(lamp, new T.PointLight(0xffb356, 0.48, 1.4), 0, 0, 0.241);
+}
+const hallCamera = new T.PerspectiveCamera();
+const entryZ = 8.5,
+  ratio = 1.12 / 0.54;
+function drawThroughDoor(fromHall = false) {
+  hallCamera.copy(camera);
+  if (fromHall) {
+    camera.position.set(
+      hallCamera.position.x / ratio - 0.032,
+      hallCamera.position.y / ratio - 3.22,
+      (hallCamera.position.z - entryZ) / ratio,
+    );
+  } else
+    hallCamera.position.set(
+      (camera.position.x + 0.032) * ratio,
+      (camera.position.y + 3.22) * ratio,
+      entryZ + camera.position.z * ratio,
+    );
+  renderer.render(room, hallCamera);
+  renderer.autoClear = false;
+  renderer.clearDepth();
+  renderer.setClearColor(0x06132b);
+  outside.background = null;
+  renderer.render(outside, camera);
+  outside.background = night;
+  renderer.autoClear = true;
+}
+const night = outside.background;
 const smooth = (t, a, b) => T.MathUtils.smoothstep(t, a, b);
 const flake = texture((c) => {
   const g = c.createRadialGradient(256, 256, 0, 256, 256, 256);
@@ -211,7 +338,7 @@ const decor = group(room),
     metalness: 0.42,
     roughness: 0.21,
   });
-const reflections = new T.TextureLoader().load("/hall.jpg");
+
 reflections.colorSpace = T.SRGBColorSpace;
 reflections.mapping = T.EquirectangularReflectionMapping;
 gold.envMap = reflections;
@@ -219,8 +346,8 @@ gold.envMap = reflections;
 const hall = new T.LatheGeometry(
   [
     new T.Vector2(0.001, 0),
-    new T.Vector2(13, 0),
-    new T.Vector2(13, 11),
+    new T.Vector2(17, 0),
+    new T.Vector2(17, 11),
     new T.Vector2(0.001, 15),
   ],
   128,
@@ -254,6 +381,8 @@ function contact(x, z, w) {
     -pi / 2;
 }
 contact(0, 0, 5);
+const footShadow = mesh(outside, plane, shade, 0, -3.208, 0, 0.65, 0.36, 1);
+footShadow.rotation.x = -pi / 2;
 const riderShadow = mesh(outside, plane, shade, 0, -3.208, 0, 4, 1.35, 1);
 riderShadow.rotation.x = -pi / 2;
 const girlShadow = mesh(room, plane, shade, 0, 0.045, 0, 1.23, 0.75, 1);
@@ -487,6 +616,8 @@ function reset() {
   scene = outside;
   outside.add(girl);
   girl.visible = false;
+  star.visible = starGlow.visible = false;
+  girlShadow.visible = false;
   items.splice(0).forEach((item) => item.removeFromParent());
   tools.hidden = true;
   canvas.style.opacity = 1;
@@ -621,7 +752,7 @@ $("#finish").onclick = () => {
   gsap.killTweensOf(state, "angle");
   const start = state.angle;
   const endAngle = Math.ceil(start / tau) * tau;
-  walkTo = -0.96;
+  walkTo = state.angle - 0.39;
   timeline = gsap
     .timeline({ defaults: { ease: "sine.inOut" } })
     .to(state, {
@@ -650,10 +781,8 @@ $("#start").onclick = () => {
       duration: 0.8,
       onComplete: () => (intro.hidden = true),
     })
-    .to(state, { travel: 1, duration: 10, ease: "none" }, 0)
-    .to(canvas, { opacity: 0, duration: 0.5 }, 9.55)
-    .call(decorate)
-    .to(canvas, { opacity: 1, duration: 0.7 });
+    .to(state, { travel: 1, duration: 15, ease: "none" }, 0)
+    .call(decorate);
 };
 mail.onclick = () => {
   mail.classList.add("open");
@@ -725,6 +854,14 @@ canvas.onpointerup = (e) => {
   );
 };
 canvas.onlostpointercapture = () => (drag = null);
+await Promise.all([
+  renderer.compileAsync(outside, camera),
+  renderer.compileAsync(room, camera),
+  document.fonts.ready,
+]);
+$("#start").textContent = "Mulai perjalanan　→";
+$("#start").disabled = false;
+document.body.classList.remove("loading");
 let last = 0;
 renderer.setAnimationLoop((ms) => {
   const time = ms / 1000,
@@ -733,96 +870,142 @@ renderer.setAnimationLoop((ms) => {
   const { travel: t, angle: a, zoom: q } = state,
     aspect = camera.aspect;
   if (scene === outside) {
-    const ride = smooth(t, 0.02, 0.55),
-      step = smooth(t, 0.55, 0.66),
-      walk = smooth(t, 0.66, 0.91),
-      open = smooth(t, 0.78, 0.9);
-    const f = Math.min(1, 1672 / 941 / aspect);
-    camera.fov = (2 * Math.atan(0.445 * f) * 180) / pi;
-    camera.updateProjectionMatrix();
-    const z =
-      11.22 -
-      5.32 * smooth(t, 0, 0.31) -
-      1.95 * smooth(t, 0.48, 0.74) -
-      2.84 * smooth(t, 0.8, 1) +
-      Math.max(0, 1 - aspect) *
-        3.5 *
-        smooth(t, 0.12, 0.3) *
-        (1 - smooth(t, 0.52, 0.75));
-    const x = (-1.36 + ride * 0.67) * smooth(t, 0, 0.28) * (1 - walk);
-    camera.position.set(x, -2.35 * smooth(t, 0, 0.28) - 0.12 * walk, z);
-    camera.lookAt(x, -2.66 * smooth(t, 0, 0.28) + 0.19 * walk, 1.4);
-    hinge.rotation.y = -1.53 * open;
-    hinge.visible = light.visible = spill.visible = open > 0;
-    spill.material.opacity = open;
-    sleigh.visible = t > 0;
-    sleigh.scale.setScalar(0.54);
-    const depart = smooth(t, 0.66, 0.9);
-    sleigh.position.set(
-      -5.1 + 5.22 * ride + 4.5 * depart,
-      -3.22,
-      2.64 - 1.28 * ride,
-    );
-    sleigh.rotation.y = 0.29;
-    riderShadow.position.set(sleigh.position.x, -3.201, sleigh.position.z);
-    riderShadow.rotation.z = 0.29;
-    riderShadow.visible = sleigh.visible;
-    const seat = sleigh.localToWorld(new T.Vector3(-2.12, 0.16, 0));
-    girl.visible = t > 0 && t < 0.935;
-    girl.scale.setScalar(0.54);
-    girl.position.set(
-      (seat.x - 4.5 * depart + 0.2 * step) * (1 - walk),
-      seat.y - 0.086 * step + 0.26 * sin(step * pi),
-      (seat.z - 0.68 * step) * (1 - walk) + 0.1 * walk,
-    );
-    girl.rotation.y = 1.26 + 1.88 * step;
-    pose(time, Math.min(1, ride * 7) * (1 - smooth(t, 0.46, 0.55)), t < 0.59);
-    if (t > 0.65)
-      pose(time, Math.min(1, depart * 10), false, 0, Math.sin(pi * walk));
     for (let i = 1; i < xyz.length; i += 3) {
       xyz[i - 1] += dt * 0.17 * sin(time + i);
       xyz[i] -= dt * (0.7 + (i % 5) * 0.17);
       if (xyz[i] < -6) xyz[i] = 6;
     }
     flakes.attributes.position.needsUpdate = true;
+    const ride = smooth(t, 0.015, 0.405),
+      landing = smooth(t, 0.105, 0.365);
+    const step = smooth(t, 0.415, 0.49),
+      depart = smooth(t, 0.49, 0.64);
+    const walk = smooth(t, 0.49, 0.69),
+      open = smooth(t, 0.52, 0.635);
+    const inside = smooth(t, 0.69, 1),
+      approach = smooth(t, 0.4, 0.69);
+    const f = Math.min(1, 1672 / 941 / aspect);
+    const narrow = Math.max(0, 1 - aspect);
+    const z =
+      11.22 -
+      (5.32 - 5.2 * narrow) * landing -
+      (4.25 + 5.2 * narrow) * approach;
+    const x =
+      ((-1.1 + 0.55 * ride) * landing +
+        narrow * 0.99 * landing * (1 - smooth(t, 0.404, 0.486))) *
+        (1 - walk) -
+      0.032 * walk;
+    const eye = -2.39 * landing - 0.18 * approach;
+    const insideFov =
+      (2 * Math.atan(Math.max(0.699, 0.49 / aspect)) * 180) / pi;
+    camera.fov = T.MathUtils.lerp(
+      (2 * Math.atan(0.445 * f) * 180) / pi,
+      insideFov,
+      inside,
+    );
+    camera.updateProjectionMatrix();
+    camera.position.set(x, eye, z);
+    camera.lookAt(x, eye - 0.23 * landing * (1 - approach), 0);
+    hinge.rotation.y = 1.62 * open;
+    sleigh.visible = t > 0;
+    sleigh.scale.setScalar(0.54);
+    const altitude =
+      (1 - landing) * (3.22 + 1.97 * f + 3.7 * (1 - smooth(t, 0, 0.157)));
+    sleigh.position.set(
+      (-3.1 + 3.22 * ride) * Math.min(1, aspect) +
+        narrow * 1.68 * (1 - landing) +
+        5.8 * depart,
+      -3.22 + altitude,
+      2.64 - 1.28 * ride,
+    );
+    sleigh.rotation.set(0, 0.29, -0.16 * sin(pi * landing));
+    riderShadow.position.set(sleigh.position.x, -3.201, sleigh.position.z);
+    riderShadow.rotation.z = 0.29;
+    riderShadow.visible = altitude < 0.55;
+    const seat = sleigh.localToWorld(new T.Vector3(-2.12, 0.16, 0));
+    footShadow.visible = t > 0.48 && t < 0.69;
+    girl.visible = t > 0;
+    if (t < 0.69) {
+      girl.scale.setScalar(0.54);
+      girl.position.set(
+        (seat.x - 5.8 * depart + 0.2 * step) * (1 - walk) - 0.032 * walk,
+        seat.y - 0.086 * step + 0.26 * sin(step * pi),
+        (seat.z - 0.68 * step) * (1 - walk),
+      );
+      footShadow.position.set(girl.position.x, -3.208, girl.position.z);
+      girl.rotation.y = 1.26 + 1.88 * step - 0.46 * sin(pi * walk);
+    } else {
+      if (girl.parent !== room) room.add(girl);
+      girl.scale.setScalar(1.12);
+      girl.position.set(
+        -1.072 * inside,
+        0.046 * inside,
+        entryZ + (2.608 - entryZ) * inside,
+      );
+      girl.rotation.y = pi - 0.39 * inside;
+      girlShadow.visible = true;
+      girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
+      camera.position.set(
+        0,
+        T.MathUtils.lerp(0.65 * ratio, 2.75, inside),
+        T.MathUtils.lerp(entryZ + 1.65 * ratio, 5.55, inside),
+      );
+      camera.lookAt(0, camera.position.y - 0.6 * inside, 0);
+      pose(time, 0, false, 0, Math.min(1, (1 - t) * 22));
+      if (camera.position.z > entryZ + 0.16) drawThroughDoor(true);
+      else renderer.render(room, camera);
+      return;
+    }
+    pose(
+      time,
+      t < 0.49 ? 1 - smooth(t, 0.36, 0.42) : Math.min(1, depart * 10),
+      t < 0.45,
+      0,
+      Math.min(1, walk * 8),
+    );
+    if (open > 0) {
+      drawThroughDoor();
+      return;
+    }
   } else {
-    const dist = 5.55 - 0.65 * (1 - cos(a)) * 0.5 - q * 1.85;
+    const dist = 5.55 - q * 0.72;
     camera.fov =
       (2 *
         Math.atan(
           (Math.max(
-            tools.hidden ? 0.55 : 0.699,
-            (tools.hidden ? 0.375 : 0.49) / aspect,
+            tools.hidden ? 0.625 : 0.699,
+            (tools.hidden ? 0.48 : 0.49) / aspect,
           ) *
-            (1 - (tools.hidden ? 0.18 : 0) * sin(a / 2) ** 2 * (1 - q)) *
             5.55) /
-            (dist + q * 1.85),
+            (dist + q * 0.72),
         ) *
         180) /
       pi;
     camera.updateProjectionMatrix();
     camera.position.set(
       sin(a) * dist,
-      2.75 + 0.36 * sin(a) - q * 1.22,
+      2.75 + 0.14 * sin(a) - q * 1.22,
       cos(a) * dist,
     );
-    camera.lookAt(0, (tools.hidden ? 2.75 : 2.15) - 1.96 * q, q * 2.3);
+    camera.lookAt(0, (tools.hidden ? 2.51 : 2.15) - 1.64 * q, q * 2.3);
     star.rotation.y = a;
     bulbs.forEach(
       (bulb, i) =>
         (bulb.material.opacity = 0.72 + 0.28 * sin(time * 2 + i * 17)),
     );
+    if (tools.hidden || drag) walkTo = a - (aspect < 0.8 ? 0.29 : 0.39);
     const delta = Math.atan2(
       sin(walkTo - state.walk),
       cos(walkTo - state.walk),
     );
-    state.walk += Math.sign(delta) * Math.min(Math.abs(delta), dt * 1.75);
+    state.walk += Math.sign(delta) * Math.min(Math.abs(delta), dt * 2.4);
+    const relative = Math.atan2(sin(state.walk - a), cos(state.walk - a));
+    state.walk = a + T.MathUtils.clamp(relative, -0.42, 0.42);
     girl.position.set(2.82 * sin(state.walk), 0.046, 2.82 * cos(state.walk));
     girl.rotation.y =
       state.walk + pi + (Math.abs(delta) > 0.05 ? -Math.sign(delta) * 1.28 : 0);
-    girl.visible =
-      q < 0.15 && (!tools.hidden || Math.cos(state.walk - a) < 0.76);
-    girlShadow.visible = girl.visible;
+    girl.visible = true;
+    girlShadow.visible = true;
     girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
     pose(time, Math.min(1, Math.abs(delta) * 8), false, state.reach);
   }

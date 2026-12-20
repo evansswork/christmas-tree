@@ -118,7 +118,7 @@ small {
 }
 #veil {
   background: #10080960;
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(2px);
   animation: appear 0.7s;
 }
 #mail {
@@ -268,7 +268,7 @@ section .orn {
   font-size: min(4vh, 24px);
 }
 body {
-  background: #fff3cc;
+  background: #06132b;
 }
 article {
   width: min(92vw, 600px);
@@ -397,4 +397,11 @@ article {
     left: 0;
     transform: translateY(-120%);
   }
+}
+
+.loading #controls {
+  visibility: hidden;
+}
+.loading #start:disabled {
+  cursor: progress;
 }
