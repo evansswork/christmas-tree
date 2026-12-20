@@ -1,16 +1,31 @@
-import { chromium } from "playwright";
-const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+import assert from "node:assert/strict";
+import { launch, url } from "./pilot.mjs";
+const b = await launch();
 const p = await b.newPage({ viewport: { width: 900, height: 560 } });
 p.on("pageerror", (e) => console.log(e.message));
 p.setDefaultTimeout(45000);
-await p.goto("http://localhost:5173");
+await p.goto(url);
 async function shot(id) {
   await p.waitForTimeout(1600);
   await p.screenshot({ path: "/tmp/xmas" + id + ".jpg" });
 }
 await shot(1);
+await p.click("#start");
+await p.waitForFunction(() => window.game.state.phase === "fly");
+// A held pointer steers the sleigh.
+await p.mouse.move(800, 200);
+await p.mouse.down();
+await p.waitForTimeout(1500);
+await p.mouse.up();
+assert((await p.evaluate(() => window.game.valley.hero.x)) > 3);
+// Lights missed in the sky wait in the yard.
+await p.evaluate(() => (window.game.valley.hero.z = -401));
+await p.waitForFunction(() => window.game.state.hop === 1);
+assert.equal(
+  await p.evaluate(() => window.game.lights.lights.filter((l) => l.state === "free").length),
+  await p.evaluate(() => window.game.lights.lights.length - window.game.lights.count()),
+);
 for (const id of [
-  "start",
   "skip",
   "finish",
   "action",

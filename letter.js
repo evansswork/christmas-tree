@@ -1,4 +1,15 @@
 export default {
+  // Found one by one during the game. Read the first letters from top to bottom.
+  lights: [
+    "Cerita kecil selalu ingin kuceritakan padamu dulu.",
+    "Ada senyum yang sudah kutunggu sejak malam ini dibuat.",
+    "Hari yang biasa pun jadi layak diingat.",
+    "Aku tertawa, lalu langsung teringat kamu.",
+    "Yang sederhana sudah cukup, asal ada kamu.",
+    "Akhir tahun terasa lebih hangat sejak kamu datang.",
+    "Kursi di sebelahmu, semoga tahun depan milikku.",
+    "Untukmu, lampu ini akan selalu menyala.",
+  ],
   to: "K12",
   body: `Merry Christmas, my favorite person. ♡
 

@@ -10,8 +10,12 @@
       <div class="orn">✦</div>
       <h1>Merry Christmas</h1>
       <div class="date">25 December 2026</div>
+      <p id="premise">Malam ini angin memadamkan lampu rumah.<br />Jemput cahayanya, lalu bawa pulang.</p>
       <button id="start" disabled>Menyiapkan perjalanan…</button>
     </section>
+    <div id="mist"></div>
+    <div id="lights" role="img" hidden></div>
+    <div id="whisper" role="status" hidden></div>
     <div id="controls">
       <button id="skip" hidden>Lewati　»</button
       ><button id="music" aria-label="Musik" aria-pressed="false">♫</button>
@@ -72,6 +76,7 @@
     </div>
     <div id="end" hidden>
       <button id="again">↻　Ulangi</button
+      ><button id="keep">✦　Cahaya</button
       ><button id="read">✉　Buka surat</button>
     </div>
     <div id="veil" hidden>
@@ -84,6 +89,12 @@
         <h2></h2>
         <p></p>
         <footer></footer>
+      </article>
+      <article id="card" hidden>
+        <button id="shut" aria-label="Tutup kartu">×</button>
+        <h2>Cahaya yang kamu bawa pulang</h2>
+        <ul></ul>
+        <small></small>
       </article>
     </div>
     <script type="module" src="/main.js"></script>

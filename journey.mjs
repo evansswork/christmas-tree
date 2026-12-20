@@ -1,35 +1,27 @@
-import { chromium } from "playwright";
-const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+import assert from "node:assert/strict";
+import { fly, launch, roam, url } from "./pilot.mjs";
+import letter from "./letter.js";
+const b = await launch();
 const p = await b.newPage({ viewport: { width: 650, height: 420 } });
 p.on("pageerror", (e) => console.log(e.message));
 p.setDefaultTimeout(45000);
-await p.goto("http://localhost:5173");
+await p.goto(url);
 async function shot(id) {
   await p.waitForTimeout(1600);
   await p.screenshot({ path: "/tmp/xmas" + id + ".jpg" });
 }
 await p.click("#start");
-await p.locator("#nav").waitFor();
+// Steer through the valley, then gather what is left in the yard.
+await fly(p);
+assert.equal(await p.evaluate(() => window.game.lights.count()), letter.lights.length - 2);
 await shot(6);
-await p.keyboard.down("w");
-await p.locator("#door").waitFor();
-await p.keyboard.up("w");
+await roam(p);
+assert.equal(await p.evaluate(() => window.game.lights.count()), letter.lights.length);
 await shot(7);
 await p.click("#door");
 await p.keyboard.down("ArrowUp");
 await p.locator("#finish").waitFor();
 await p.keyboard.up("ArrowUp");
 await shot(8);
-await p.click("#finish", { timeout: 45000 });
-await p.locator("#action").waitFor();
-await shot(9);
-await p.click("#action");
-await shot(10);
-await p.getByText("Ambil surat").waitFor();
-await shot(11);
-await p.click("#action");
-await p.locator("#mail").waitFor({ timeout: 45000 });
-await p.click("#mail");
-await p.locator("article").waitFor();
 console.log("Journey completed");
 await b.close();

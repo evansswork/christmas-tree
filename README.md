@@ -1,20 +1,34 @@
 # Merry Christmas 2026
 
 Gunakan Node.js 24 dan jalankan `npm ci`, lalu `npm run dev`.
-Ganti penerima, isi, dan tanda tangan di `letter.js`. Isi surat akan terlihat di berkas publik situs. Hindari informasi rahasia.
+Ganti penerima, isi, tanda tangan, dan kalimat cahaya di `letter.js`. Isi surat akan terlihat di berkas publik situs. Hindari informasi rahasia.
 
 Untuk Vercel, impor repositori sebagai proyek Vite dengan perintah `npm run build` dan direktori keluaran `dist`. Tidak memerlukan variabel lingkungan. Pratinjau lokal hasil build dengan `npm run preview`.
 
-Untuk uji Chromium, jalankan `npx playwright install chromium` sekali. Saat server lokal berjalan pada port 5173, jalankan `npm run smoke`. Hasil tangkapan layar tersimpan di /tmp/xmas*.jpg pada macOS.
+Untuk uji Chromium, jalankan `npx playwright install chromium` sekali. Saat server lokal berjalan pada port 5173, jalankan `npm run smoke`. Gunakan variabel `URL` untuk alamat lain. Hasil tangkapan layar tersimpan di /tmp/xmas*.jpg pada macOS.
 
-Model 3D dibuat secara prosedural. Latar chalet menggunakan gambar buatan ImageGen di public/chalet.jpg. Melodi Silent Night disintesis di browser. Font Great Vibes dan Cormorant Garamond dimuat lokal dari Fontsource.
+Model 3D, lembah, salju, dan hutan dibuat secara prosedural. Latar chalet menggunakan gambar buatan ImageGen di public/chalet.jpg. Melodi Silent Night disintesis di browser. Font Great Vibes dan Cormorant Garamond dimuat lokal dari Fontsource.
 
-## Cara bermain
+## Cerita dan cara bermain
 
-Setelah turun dari kereta, tahan W atau ↑ untuk maju. S atau ↓ untuk mundur, A/D atau ←/→ untuk bergeser. Di HP, tahan tombol arah di layar. Mendekati pintu, tekan E atau ketuk Buka pintu. Terus maju ke pohon. Jalur berjalan dibatasi dari kereta ke pohon. Lewati langsung menuju tahap menghias.
+Angin memadamkan rumah dan menerbangkan delapan cahayanya. Pemain menjemput cahaya itu dan membawanya pulang.
 
-Pilih bola, kristal, bintang, kepingan salju, atau tongkat permen. Ketuk cabang, geser untuk memutar pohon, dan gunakan ↶ untuk membatalkan. Selesai menyalakan bintang puncak. Hias otomatis tersedia saat belum ada hiasan pilihan pemain.
+1. **Terbang.** Arahkan kereta dengan tombol panah atau WASD, atau tahan dan geser layar. Dekati cahaya untuk mengambilnya. Cahaya yang terlewat menunggu di halaman, jadi tidak ada kondisi kalah.
+2. **Halaman.** Jalan bebas dengan WASD, tombol panah, atau tombol di layar. Pintu baru bisa dibuka (E atau Buka pintu) setelah semua cahaya terkumpul dan rumah menyala.
+3. **Pohon.** Pilih hiasan, ketuk cabang, geser untuk memutar, dan gunakan ↶ untuk membatalkan. Delapan hiasan membuat pohon menyala penuh. Hias otomatis tersedia saat belum ada hiasan.
+4. **Kado.** Buka kado, ambil surat, lalu ketuk segel amplop. Tombol Cahaya menampilkan semua kalimat yang ditemukan.
 
-Ketuk kotak atau Buka kado. Setelah tutup terbuka, pilih Ambil surat, lalu ketuk segel amplop. Ulangi menghapus hiasan sesi ini.
+Lewati langsung menuju tahap menghias. Dengan pengaturan gerak minimal pada perangkat, permainan dimulai dari halaman.
 
-Aula menggunakan tekstur panorama lokal buatan ImageGen di public/hall.jpg. Foto chalet diproyeksikan ke permukaan berlapis untuk jalur kamera kedatangan.
+## Struktur
+
+- `main.js`: alur permainan, rumah, aula, pohon, dan kado
+- `valley.js`: lembah dan kendali terbang
+- `yard.js`: salju, lentera, jejak kaki, dan batas jalan
+- `lights.js`: cahaya yang dikumpulkan dan penghitungnya
+- `nature.js`: noise, tekstur salju, dan pohon cemara
+- `actors.js`: gadis, kuda, dan kereta
+- `navigation.js`: masukan papan ketik, sentuh, dan penunjuk
+- `pilot.mjs`: pemain otomatis untuk uji browser
+
+Aula menggunakan tekstur panorama lokal buatan ImageGen di public/hall.jpg.

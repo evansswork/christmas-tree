@@ -1,22 +1,29 @@
-import { startWalk, stepWalk, stopWalk } from "./navigation.js";
-import { actors } from "./actors";
+import { axis, offerDoor, pointerAim, say, setMode, stepEnter, touch } from "./navigation.js";
+import { createLights } from "./lights.js";
+import { centre, createValley } from "./valley.js";
+import { createYard, roam, snowAt } from "./yard.js";
+import { firCard, firGeometry } from "./nature.js";
+import { actors } from "./actors.js";
 import "./style.css";
 import * as T from "three";
 import { gsap } from "gsap";
-import letter from "./letter";
+import letter from "./letter.js";
 const $ = (s) => document.querySelector(s),
   canvas = $("canvas"),
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true }),
-  camera = new T.PerspectiveCamera(48, 1, 0.05, 150);
+  camera = new T.PerspectiveCamera(48, 1, 0.05, 500);
+let sharpness = 2;
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
+  renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
 resize();
 onresize = resize;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFShadowMap;
 const outside = new T.Scene(),
   room = new T.Scene(),
   pi = Math.PI,
@@ -109,9 +116,19 @@ function glow(p, x, y, z, size, color) {
 const warm = lit(0xffcc73),
   white = lit(0xfff4cd),
   snow = 0xe1efff;
-outside.background = new T.Color(0x06132b);
-outside.add(new T.HemisphereLight(0xadcfff, 0xffc47c, 1.1));
-add(outside, new T.DirectionalLight(0xffd490, 2), -4, 6, -3);
+outside.background = new T.Color(0x020921);
+outside.add(new T.HemisphereLight(0x9db6f5, 0x4a4f80, 1.05));
+const moon = add(outside, new T.DirectionalLight(0xbccfff, 1.15), -5, 7.5, 8);
+moon.target.position.set(0, -3, 3);
+outside.add(moon.target);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 7, bottom: -6, near: 1, far: 22 });
+moon.shadow.normalBias = 0.03;
+const porchLight = add(outside, new T.DirectionalLight(0xffd9ae, 0), 2, 4, 6);
+const houseLit = { value: 1 },
+  bulb = lit(0xffcc73),
+  pane = lit(0xfff4cd);
 const loader = new T.TextureLoader();
 const [chalet, reflections] = await Promise.all(
   ["/chalet.jpg", "/hall.jpg"].map((path) => loader.loadAsync(path)),
@@ -124,7 +141,7 @@ const [chalet, reflections] = await Promise.all(
 chalet.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 chalet.colorSpace = T.SRGBColorSpace;
 const plane = new T.PlaneGeometry();
-// Project the image onto the facade, roof, balcony and snow-covered approach.
+// Project the image onto the facade, roof and balcony. Real snow hides its base.
 const facade = new T.PlaneGeometry((10 * 1672) / 941, 10, 180, 120);
 const pos = facade.attributes.position;
 for (let i = 0; i < pos.count; i++) {
@@ -132,26 +149,30 @@ for (let i = 0; i < pos.count; i++) {
     y = pos.getY(i);
   const roof = y - 0.01 + Math.abs(x) * 0.51;
   const depth =
-    y < -4.48
-      ? 3.157 + (-4.48 - y) * 9.4
-      : y < -3.22
-        ? 11.22 * (1 + 3.22 / y)
-        : Math.abs(x) < 4.24 && roof > 1.22 && roof < 1.58
-          ? 0.38
-          : Math.abs(x) < 3.37 && y < -0.69 && y > -1.28
-            ? 0.27
-            : 0;
+    Math.abs(x) < 4.24 && roof > 1.22 && roof < 1.58
+      ? 0.38
+      : Math.abs(x) < 3.37 && y < -0.69 && y > -1.28
+        ? 0.27
+        : 0;
   const k = 1 - depth / 11.22;
-  pos.setXYZ(i, x * (y < -4.48 ? 0.72 : k), y < -3.22 ? -3.22 : y * k, depth);
+  pos.setXYZ(i, x * k, y * k, depth);
 }
 // Cut the doorway out of the projected facade. The hall is drawn behind it.
 const siding = new T.MeshBasicMaterial({ map: chalet, side: T.DoubleSide });
 siding.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
+  shader.uniforms.houseLit = houseLit;
+  // Moonlit grade for every lamp-lit pixel; light then spreads from the door.
+  shader.fragmentShader = ("uniform float houseLit;\n" + shader.fragmentShader).replace(
     "#include <map_fragment>",
     `
  if(abs(vMapUv.x-.4982)<.0252 && abs(vMapUv.y-.25)<.0694)discard;
- #include <map_fragment>`,
+ #include <map_fragment>
+ float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11));
+ float heat=smoothstep(-.01,.05,diffuseColor.r-diffuseColor.b);
+ vec3 cold=vec3(.42,.62,1.25)*(pow(lum,.8)*.17);
+ float far=length((vMapUv-vec2(.498,.25))*vec2(1.78,1.));
+ float on=smoothstep(far-.18,far,houseLit*1.25-.18);
+ diffuseColor.rgb=mix(mix(diffuseColor.rgb,cold,heat),diffuseColor.rgb,on);`,
   );
 };
 add(outside, new T.Mesh(facade, siding));
@@ -207,6 +228,7 @@ box(hinge, 0x482109, 0.45, 0, -0.027, 0.899, 1.39, 0.05);
 box(hinge, 0x4d2810, 0.823, -0.08, 0.008, 0.048, 0.151, 0.018);
 ball(hinge, 0xdca64c, 0.823, -0.062, 0.038, 0.03);
 // Raised mouldings, evergreen wreath and sconces give the close-up real depth.
+const porch = [];
 const wreath = group(hinge, 0.45, 0.26, 0.024);
 for (let j = 0; j < 78; j++) {
   const a = (j * tau) / 78;
@@ -221,7 +243,7 @@ for (let j = 0; j < 78; j++) {
     0.024,
   ).rotation.z = -a;
   if (j % 6 === 0)
-    ball(wreath, warm, 0.169 * sin(a), 0.169 * cos(a), 0.044, 0.009);
+    ball(wreath, bulb, 0.169 * sin(a), 0.169 * cos(a), 0.044, 0.009);
 }
 batch(wreath);
 for (const side of [-1, 1]) {
@@ -248,7 +270,7 @@ for (const side of [-1, 1]) {
   ).rotation.z = side * 0.21;
   const lamp = group(doorway, side * 0.77, 0.39, 0.072);
   box(lamp, 0x351a0e, 0, 0, 0, 0.132, 0.235, 0.085);
-  box(lamp, white, 0, 0, 0.05, 0.11, 0.18, 0.065);
+  box(lamp, pane, 0, 0, 0.05, 0.11, 0.18, 0.065);
   for (const s of [-1, 1])
     box(lamp, 0x39220d, s * 0.052, 0, 0.088, 0.009, 0.19, 0.008);
   mesh(
@@ -262,8 +284,10 @@ for (const side of [-1, 1]) {
     1,
     1,
   ).rotation.y = pi / 4;
-  glow(lamp, 0, 0, 0.102, 0.73, 0xffae47);
-  add(lamp, new T.PointLight(0xffb356, 0.48, 1.4), 0, 0, 0.241);
+  porch.push([
+    glow(lamp, 0, 0, 0.102, 0.73, 0xffae47),
+    add(lamp, new T.PointLight(0xffb356, 0.48, 1.4), 0, 0, 0.241),
+  ]);
 }
 const hallCamera = new T.PerspectiveCamera();
 const entryZ = 8.5,
@@ -285,7 +309,7 @@ function drawThroughDoor(fromHall = false) {
   renderer.render(room, hallCamera);
   renderer.autoClear = false;
   renderer.clearDepth();
-  renderer.setClearColor(0x06132b);
+  renderer.setClearColor(0x020921);
   outside.background = null;
   renderer.render(outside, camera);
   outside.background = night;
@@ -318,21 +342,13 @@ outside.add(
     }),
   ),
 );
-const { girl, sleigh, pose } = actors({
-  outside,
-  add,
-  group,
-  box,
-  ball,
-  mesh,
-  warm,
-});
-add(outside, new T.DirectionalLight(0xffe5cd, 1.9), 2, 5, 5);
 room.background = new T.Color(0x32160e);
-room.add(new T.HemisphereLight(0xffe1b0, 0x986449, 0.9));
-add(room, new T.PointLight(0xffb74b, 32), 3.7, 1.1, -3.5);
-add(room, new T.PointLight(0xffda99, 27), -2, 4, 2);
-add(room, new T.DirectionalLight(0xffedce, 1.45), 4, 7, 4);
+const hallLights = [
+  add(room, new T.HemisphereLight(0xffe1b0, 0x986449, 0.9)),
+  add(room, new T.PointLight(0xffb74b, 32), 3.7, 1.1, -3.5),
+  add(room, new T.PointLight(0xffda99, 27), -2, 4, 2),
+  add(room, new T.DirectionalLight(0xffedce, 1.45), 4, 7, 4),
+].map((light) => [light, light.intensity]);
 const decor = group(room),
   gold = new T.MeshStandardMaterial({
     color: 0xffb535,
@@ -343,6 +359,10 @@ const decor = group(room),
 reflections.colorSpace = T.SRGBColorSpace;
 reflections.mapping = T.EquirectangularReflectionMapping;
 gold.envMap = reflections;
+const { girl, sleigh, pose } = actors({ outside, add, group, box, ball, mesh, warm, gold });
+const fir = firGeometry(5);
+const yard = createYard({ scene: outside, group, box, mesh, glow, add, fir, white });
+const valley = createValley({ glow, group, box, mesh, batch, card: firCard(renderer, fir) });
 // Continuous cylindrical hall with a radial floor and a pitched ceiling.
 const hall = new T.LatheGeometry(
   [
@@ -384,8 +404,6 @@ function contact(x, z, w) {
 contact(0, 0, 5);
 const footShadow = mesh(outside, plane, shade, 0, -3.208, 0, 0.65, 0.36, 1);
 footShadow.rotation.x = -pi / 2;
-const riderShadow = mesh(outside, plane, shade, 0, -3.208, 0, 4, 1.35, 1);
-riderShadow.rotation.x = -pi / 2;
 const girlShadow = mesh(room, plane, shade, 0, 0.045, 0, 1.23, 0.75, 1);
 girlShadow.rotation.x = -pi / 2;
 for (const [rad, col] of [
@@ -470,13 +488,9 @@ const geo = new T.BufferGeometry();
 geo.setAttribute("position", new T.Float32BufferAttribute(foliage, 3));
 geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
 foliage.length = colors.length = 0;
-add(
-  tree,
-  new T.Mesh(
-    geo,
-    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
-  ),
-);
+const needles = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+  fairy = [0xffcc73, 0xfff4cd].map((c) => [lit(c), new T.Color(c)]);
+add(tree, new T.Mesh(geo, needles));
 const red = new T.MeshStandardMaterial({
   envMap: reflections,
   color: 0xcf0615,
@@ -496,7 +510,7 @@ for (let i = 0; i < 650; i++) {
     ball(tree, [red, gold, red, 0xffebc6][(i / 6) % 4], x, y, z, s);
     box(tree, gold, x, y + s, z, 0.056, 0.055, 0.056);
   } else {
-    ball(tree, i % 3 ? white : warm, x, y, z, 0.026);
+    ball(tree, fairy[i % 3 ? 1 : 0][0], x, y, z, 0.026);
     if (i % 3 === 0) bulbs.push(glow(tree, x, y, z, 0.37, 0xff9828));
   }
 }
@@ -618,9 +632,15 @@ const intro = $("#intro"),
   paper = $("article"),
   music = $("#music");
 $("em").textContent = "To: " + letter.to;
-$("h2").textContent = "Dear " + letter.to + ",";
-$("p").textContent = letter.body;
+$("article h2").textContent = "Dear " + letter.to + ",";
+$("article p").textContent = letter.body;
 $("footer").textContent = letter.from;
+const card = $("#card"),
+  mist = $("#mist"),
+  total = letter.lights.length;
+for (const line of letter.lights)
+  $("#card ul").append(Object.assign(document.createElement("li"), { textContent: line }));
+$("#card small").textContent = total + " cahaya, satu kata. Baca dari atas.";
 let audio,
   timer,
   note = 0;
@@ -636,8 +656,34 @@ function chime(n) {
   tone.start();
   tone.stop(t + 2);
 }
+let wind;
+// Looped noise through a slow filter; it follows the outdoor scenes.
+function startWind() {
+  const n = audio.sampleRate * 4,
+    buffer = audio.createBuffer(1, n, audio.sampleRate),
+    data = buffer.getChannelData(0);
+  let v = 0;
+  for (let i = 0; i < n; i++)
+    data[i] = (v = v * 0.985 + (r() - 0.5) * 0.12) * sin((pi * i) / n) ** 0.5;
+  const source = audio.createBufferSource(),
+    filter = audio.createBiquadFilter(),
+    lfo = audio.createOscillator(),
+    depth = audio.createGain();
+  source.buffer = buffer;
+  source.loop = true;
+  filter.frequency.value = 520;
+  lfo.frequency.value = 0.13;
+  depth.gain.value = 260;
+  wind = audio.createGain();
+  wind.gain.value = 0;
+  lfo.connect(depth).connect(filter.frequency);
+  source.connect(filter).connect(wind).connect(audio.destination);
+  source.start();
+  lfo.start();
+}
 function toggle() {
   audio ??= new AudioContext();
+  if (!wind) startWind();
   if (timer) {
     clearInterval(timer);
     timer = null;
@@ -661,15 +707,40 @@ music.onclick = toggle;
 let state = {},
   timeline,
   drag;
+const lights = createLights({
+  glow,
+  lines: letter.lights,
+  onCollect(n) {
+    if (timer) chime([67, 69, 71, 74, 76, 79, 81, 83][(n - 1) % 8]);
+    if (n === total) gsap.delayedCall(reduced ? 0 : 0.9, ignite);
+  },
+});
+const flightLights = lights.lights.slice(0, -2);
+function fog(on, seconds = 1) {
+  return gsap.to(mist, { autoAlpha: on ? 1 : 0, duration: reduced ? 0 : seconds });
+}
+function ride(parent) {
+  parent.add(sleigh);
+  sleigh.add(girl);
+  girl.position.set(-2.2, 0.1, 0);
+  girl.rotation.set(0, pi / 2, 0);
+  girl.scale.setScalar(1);
+  girl.visible = sleigh.visible = true;
+}
 function reset() {
   timeline?.kill();
-  gsap.killTweensOf([state, pivot.rotation]);
-  stopWalk();
+  gsap.killTweensOf([state, pivot.rotation, mist, houseLit, ignite]);
+  setMode(null);
   state = {
+    phase: "title",
+    gust: 0,
+    land: 0,
+    hop: 0,
+    blend: 0,
+    cheer: 0,
     travel: 0,
     angle: 0,
     zoom: 0,
-    depart: 0,
     door: 0,
     offset: 0,
     stride: 0,
@@ -679,31 +750,173 @@ function reset() {
     inspect: 0,
   };
   resetGift();
+  houseLit.value = 1;
+  lights.reset();
+  lights.show(false);
+  valley.reset();
+  yard.reset();
+  gsap.set(mist, { autoAlpha: 0 });
   scene = outside;
-  outside.add(girl);
-  girl.visible = false;
+  outside.add(sleigh, girl);
+  girl.visible = sleigh.visible = false;
   star.visible = starGlow.visible = false;
   girlShadow.visible = false;
   items.splice(0).forEach(removeItem);
   tools.hidden = true;
-  canvas.style.opacity = 1;
 
   shine.visible = false;
   intro.hidden = false;
   skip.hidden = end.hidden = veil.hidden = true;
   gsap.set(intro, { opacity: 1 });
 }
+// A gust carries the lights off the house and into the night.
+const sockets = [
+  [-1.9, -2, 0.4], [1.85, -2, 0.4], [-0.8, -2.1, 0.4], [0.74, -2.1, 0.4],
+  [0, -0.3, 0.5], [-1.5, -0.3, 0.5], [1.55, -0.3, 0.5], [0, 1.2, 0.6],
+];
+const socket = (i) => sockets[i % sockets.length];
+function scatter() {
+  state.phase = "gust";
+  lights.lights.forEach((l) => {
+    lights.place(l, outside, ...socket(l.i), 0.001);
+    l.state = "away";
+    const side = l.i % 2 ? 1 : -1;
+    const flight = gsap
+      .timeline()
+      .to(l, { size: 0.3, duration: 0.5, delay: l.i * 0.1 })
+      .to(l.node.position, { x: side * (1 + l.i * 0.45), y: 7.5 + l.i * 0.4, z: 3, duration: 2.6, ease: "power2.in" })
+      .to(l.node.position, { x: side * 0.6, duration: 1.3, ease: "sine.inOut", yoyo: true, repeat: 1 }, "<");
+    parting.push(flight);
+  });
+  gsap.to(houseLit, { keyframes: { value: [0.75, 0.9, 0.5, 0.65, 0.2, 0.35, 0] }, duration: 2.1 });
+  timeline = gsap
+    .timeline({ defaults: { ease: "sine.inOut" } })
+    .to(intro, { opacity: 0, duration: 0.7, onComplete: () => (intro.hidden = true) })
+    .to(state, { gust: 1, duration: 2.8 }, 0.9)
+    .to(mist, { autoAlpha: 1, duration: 0.9 }, 2.9)
+    .call(takeOff);
+}
+const parting = [];
+function takeOff() {
+  parting.splice(0).forEach((t) => t.kill());
+  state.phase = "fly";
+  houseLit.value = 0;
+  scene = valley.scene;
+  ride(valley.scene);
+  sleigh.scale.setScalar(1);
+  flightLights.forEach((l, i) => {
+    const z = -58 - i * 53;
+    const x = (i % 2 ? 1 : -1) * (2.5 + ((i * 2.3) % 4.5));
+    lights.place(l, valley.scene, centre(z) + x, 7 + ((i * 3.1) % 5.5), z, 1);
+  });
+  lights.lights.slice(-2).forEach((l) => l.node.removeFromParent());
+  lights.show(true);
+  setMode("fly");
+  say(touch ? "Tahan dan geser layar untuk mengarahkan kereta" : "Arahkan kereta dengan ← ↑ ↓ → atau tahan mouse");
+  fog(false, 1.4);
+}
+// Lights missed in the sky are already waiting in the yard.
+const perches = [[-2.2, 3.2], [1.7, 2.2], [-2.6, 4.4], [2.5, 3.2], [-1.5, 2.1], [0.3, 3.3], [2.4, 1.8], [-2.8, 2.2]];
+function settle() {
+  houseLit.value = 0;
+  scene = outside;
+  lights.lights
+    .filter((l) => l.state !== "held")
+    .forEach((l, i) => {
+      const [x, z] = perches[i % perches.length];
+      lights.place(l, outside, x, snowAt(x, z) + 0.42, z, 0.3);
+    });
+  ride(outside);
+  sleigh.scale.setScalar(0.54);
+  lights.show(true);
+}
+function touchDown() {
+  setMode(null);
+  state.phase = "land";
+  timeline = gsap
+    .timeline()
+    .add(fog(true, 0.9))
+    .call(() => {
+      settle();
+      lights.carry(outside, sleighPath.getPoint(0), 0.3);
+      state.landed = true;
+    })
+    .add(fog(false, 1.2))
+    .to(state, { land: 1, duration: 4.2, ease: "power1.out" }, "<")
+    .call(alight);
+}
+function alight() {
+  state.phase = "yard";
+  state.land = 1;
+  poseSleigh(1);
+  sleigh.updateWorldMatrix(true, true);
+  outside.attach(girl);
+  girl.rotation.order = "XYZ";
+  const turn = girl.rotation.y;
+  const from = girl.position.clone(),
+    to = new T.Vector3(0.45, snowAt(0.45, 6), 6);
+  timeline = gsap.timeline().to(state, {
+    hop: 1,
+    duration: reduced ? 0 : 0.9,
+    ease: "sine.inOut",
+    onUpdate() {
+      girl.position.lerpVectors(from, to, state.hop);
+      girl.position.y += 0.3 * sin(state.hop * pi);
+      girl.rotation.set(0, turn + (pi - turn) * state.hop, 0);
+    },
+    onComplete: () => setMode("roam", enterHouse),
+  });
+}
+function ignite() {
+  lights.lights.forEach((l, i) => {
+    const p = new T.Vector3(...socket(i));
+    l.state = "home";
+    gsap.to(l.node.position, {
+      x: p.x, y: p.y, z: p.z,
+      duration: reduced ? 0 : 1.1,
+      delay: reduced ? 0 : i * 0.09,
+      ease: "power2.in",
+      onComplete: () => l.node.removeFromParent(),
+    });
+  });
+  gsap.to(houseLit, { value: 1, duration: reduced ? 0 : 2.4, delay: reduced ? 0 : 1, ease: "power1.inOut" });
+  if (timer) [60, 64, 67, 72].forEach((n, i) => setTimeout(() => chime(n), 1100 + i * 110));
+}
+function enterHouse() {
+  state.from = {
+    position: camera.position.clone(),
+    quaternion: camera.quaternion.clone(),
+    fov: camera.fov,
+    girl: girl.position.clone(),
+    yaw: girl.rotation.y,
+  };
+  lights.say("");
+  lights.show(false);
+  state.phase = "enter";
+  state.travel = 0.49 + 0.23 * 0.51;
+  setMode("enter");
+  gsap.to(state, { blend: 1, duration: reduced ? 0 : 0.8, ease: "sine.inOut" });
+}
+const sleighPath = new T.CatmullRomCurve3([
+  new T.Vector3(-1.5, 1.9, 13.5), new T.Vector3(-0.9, 0.1, 9.6), new T.Vector3(0.3, -2.1, 6.7),
+  new T.Vector3(1.25, snowAt(1.25, 5.6) + 0.12, 5.6), new T.Vector3(2.3, snowAt(2.3, 5.2) - 0.02, 5.2),
+]);
+function poseSleigh(k) {
+  sleigh.position.copy(sleighPath.getPoint(k));
+  const turn = smooth(k, 0.3, 1);
+  sleigh.rotation.set(0.12 * sin(pi * turn), pi / 2 - 1.22 * turn, -0.2 * sin(pi * smooth(k, 0, 0.85)), "YZX");
+}
 function reveal() {
   skip.hidden = true;
   veil.hidden = false;
   mail.hidden = false;
-  paper.hidden = true;
+  paper.hidden = card.hidden = true;
   mail.classList.remove("open");
   mail.focus();
 }
 function enter() {
   scene = room;
-  canvas.style.opacity = 1;
+  state.phase = "room";
 }
 const tools = $("#tools"),
   items = [],
@@ -739,9 +952,12 @@ function removeItem(item) {
 function updateCount() {
   $("#undo").disabled = !items.length;
   $("#finish").textContent = items.length ? "Selesai ✦" : "Hias otomatis";
-  $("#hint").textContent = items.length
-    ? items.length + " hiasan · Geser untuk memutar"
-    : "Pilih hiasan, lalu ketuk pohon";
+  const n = items.length;
+  $("#hint").textContent = !n
+    ? "Pohonnya masih redup. Pilih hiasan, lalu ketuk pohon"
+    : n < total
+      ? n + " hiasan, " + (total - n) + " lagi sampai pohon menyala"
+      : n + " hiasan. Pohonnya menyala!";
 }
 function place(point, index) {
   const item = group(room, point.x, point.y, point.z);
@@ -809,9 +1025,17 @@ $("#undo").onclick = () => {
   updateCount();
 };
 function decorate() {
-  stopWalk();
+  setMode(null);
+  gsap.killTweensOf([state, mist, houseLit, ignite]);
+  parting.splice(0).forEach((t) => t.kill());
+  fog(false, 0.6);
+  houseLit.value = 1;
+  lights.reset();
+  lights.show(false);
+  sleigh.visible = false;
   enter();
   room.add(girl);
+  girl.rotation.set(0, girl.rotation.y, 0);
   girl.scale.setScalar(1.12);
   state.walk = walkTo = -0.39;
   state.reach = 0;
@@ -857,6 +1081,7 @@ $("#finish").onclick = () => {
       place(new T.Vector3(sin(a) * R, y, cos(a) * R), i % 7);
     }
   tools.hidden = true;
+  state.finished = true;
   star.visible = starGlow.visible = true;
   gsap.killTweensOf(state, "angle");
   const start = state.angle;
@@ -913,26 +1138,13 @@ function takeLetter() {
       reveal();
     });
 }
-reset();
 $("#start").onclick = () => {
   if (!audio) toggle();
-  if (reduced) {
-    intro.hidden = true;
-    state.travel = 0.49;
-    skip.hidden = false;
-    startWalk();
-    return;
-  }
   skip.hidden = false;
-  timeline = gsap
-    .timeline({ defaults: { ease: "sine.inOut" } })
-    .to(intro, {
-      opacity: 0,
-      duration: 0.8,
-      onComplete: () => (intro.hidden = true),
-    })
-    .to(state, { travel: 0.49, duration: 7.35, ease: "none" }, 0)
-    .call(startWalk);
+  if (!reduced) return scatter();
+  intro.hidden = true;
+  settle();
+  alight();
 };
 mail.onclick = () => {
   mail.classList.add("open");
@@ -957,6 +1169,20 @@ $("#close").onclick = () => {
 };
 $("#read").onclick = reveal;
 $("#again").onclick = reset;
+$("#keep").onclick = () => {
+  veil.hidden = card.hidden = false;
+  mail.hidden = paper.hidden = true;
+  $("#shut").focus();
+};
+$("#shut").onclick = () => {
+  veil.hidden = true;
+  $("#keep").focus();
+};
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || veil.hidden) return;
+  if (!card.hidden) $("#shut").click();
+  else if (!paper.hidden) $("#close").click();
+});
 canvas.onpointerdown = (e) => {
   if ((!tools.hidden || !end.hidden) && veil.hidden) {
     gsap.killTweensOf(state, "angle");
@@ -1017,6 +1243,9 @@ canvas.onpointerup = (e) => {
   );
 };
 canvas.onlostpointercapture = () => (drag = null);
+ride(valley.scene);
+await renderer.compileAsync(valley.scene, camera);
+reset();
 await Promise.all([
   renderer.compileAsync(outside, camera),
   renderer.compileAsync(room, camera),
@@ -1025,94 +1254,105 @@ await Promise.all([
 $("#start").textContent = "Mulai perjalanan　→";
 $("#start").disabled = false;
 document.body.classList.remove("loading");
-let last = 0;
-renderer.setAnimationLoop((ms) => {
-  const time = ms / 1000,
-    dt = Math.min(0.06, time - last);
-  stepWalk(state, time - last, decorate);
-  last = time;
-  const { travel: t, angle: a, zoom: q } = state,
-    aspect = camera.aspect;
-  if (scene === outside) {
-    for (let i = 1; i < xyz.length; i += 3) {
-      xyz[i - 1] += dt * 0.17 * sin(time + i);
-      xyz[i] -= dt * (0.7 + (i % 5) * 0.17);
-      if (xyz[i] < -6) xyz[i] = 6;
+let last = 0,
+  slow = 0;
+const chest = new T.Vector3(),
+  look = new T.Vector3(),
+  wide = new T.Vector3(),
+  tone = new T.Color(),
+  dusk = new T.Color(0x10182c);
+function yardCamera(x, z) {
+  const narrow = Math.max(0, 1 - camera.aspect);
+  // Tall screens show less to the sides, so follow her more closely there.
+  camera.position.set(x * Math.min(1, 0.72 + 0.6 * narrow), -1.72 + 0.1 * narrow, z + 3 + 0.9 * narrow);
+  look.set(x * Math.min(1, 0.55 + 0.9 * narrow), -2.42, z - 2.2);
+  camera.fov = 46 + 10 * narrow;
+}
+function guideYard() {
+  const left = total - lights.count();
+  const near = girl.position.z < 1.75 && Math.abs(girl.position.x) < 0.8;
+  const ready = !left && houseLit.value > 0.6;
+  offerDoor(ready && near);
+  if (ready) say(near ? (touch ? "Ketuk Buka pintu" : "Buka pintu · E") : "Rumahnya menyala. Pergilah ke pintu");
+  else if (left) {
+    const ahead = lights.lights.some((l) => l.state === "free" && l.home.z < girl.position.z + 0.8);
+    say(
+      near
+        ? "Rumahnya masih gelap. " + left + " cahaya lagi di halaman"
+        : ahead
+          ? left + " cahaya menunggu di halaman" + (touch ? "" : " · WASD")
+          : left + " cahaya ada di belakangmu",
+    );
+  } else say("Cahayanya pulang…");
+}
+function renderOutside(time, dt, seconds) {
+  for (let i = 1; i < xyz.length; i += 3) {
+    xyz[i - 1] += dt * 0.17 * sin(time + i);
+    xyz[i] -= dt * (0.7 + (i % 5) * 0.17);
+    if (xyz[i] < -6) xyz[i] = 6;
+  }
+  flakes.attributes.position.needsUpdate = true;
+  const lamp = houseLit.value;
+  yard.light(lamp, time);
+  bulb.color.lerpColors(dusk, tone.set(0xffcc73), lamp);
+  pane.color.lerpColors(dusk, tone.set(0xfff4cd), lamp);
+  for (const [halo, light] of porch) {
+    halo.material.opacity = lamp;
+    light.intensity = 0.48 * lamp;
+  }
+  porchLight.intensity = 1.3 * lamp;
+  const f = Math.min(1, 1672 / 941 / camera.aspect),
+    photoFov = (2 * Math.atan(0.445 * f) * 180) / pi;
+  hinge.rotation.y = 1.62 * smooth(state.door, 0, 1);
+  footShadow.visible = false;
+  if (state.phase === "title" || state.phase === "gust") {
+    const g = state.gust;
+    camera.fov = photoFov;
+    camera.position.set(0.16 * sin(time * 0.22), 0.05 * sin(time * 0.31), 11.22 - 0.8 * g);
+    camera.lookAt(0, 5.2 * g * g, 0);
+  } else if (state.phase === "land") {
+    const k = state.land;
+    poseSleigh(k);
+    pose(time, 1 - smooth(k, 0.82, 1), true);
+    yardCamera(0.45, 6);
+    const q = smooth(k, 0.25, 1);
+    camera.position.lerp(wide.set(0, -1.1, 11), 1 - q);
+    look.lerp(wide.set(0.2, -1.5, 0), 1 - q);
+    camera.fov = T.MathUtils.lerp(photoFov, camera.fov, q);
+    camera.lookAt(look);
+    sleigh.localToWorld(chest.set(-2.2, 1.5, 0));
+    lights.update(time, dt, chest, 0);
+  } else if (state.phase === "yard") {
+    const stride = state.hop === 1 && roam(girl, axis(), Math.min(seconds, 0.16), sleigh);
+    if (state.hop === 1) {
+      guideYard();
+      if (stride) yard.step(girl.position.x, girl.position.z, girl.rotation.y);
     }
-    flakes.attributes.position.needsUpdate = true;
-    const ride = smooth(t, 0.015, 0.405),
-      landing = smooth(t, 0.105, 0.365);
-    const step = smooth(t, 0.415, 0.49),
-      depart = smooth(state.depart, 0, 1);
-    const walk = smooth(t, 0.49, 0.69),
-      open = smooth(state.door, 0, 1);
-    const inside = smooth(t, 0.69, 1),
-      approach = smooth(t, 0.4, 0.69);
-    const f = Math.min(1, 1672 / 941 / aspect);
-    const narrow = Math.max(0, 1 - aspect);
-    const z =
-      11.22 -
-      (5.32 - 5.2 * narrow) * landing -
-      (4.25 + 5.2 * narrow) * approach;
-    const x =
-      ((-1.1 + 0.55 * ride) * landing +
-        narrow * 0.99 * landing * (1 - smooth(t, 0.404, 0.486))) *
-        (1 - walk) -
-      0.032 * walk;
-    const eye = -2.39 * landing - 0.18 * approach;
-    const insideFov =
-      (2 * Math.atan(Math.max(0.699, 0.49 / aspect)) * 180) / pi;
-    camera.fov = T.MathUtils.lerp(
-      (2 * Math.atan(0.445 * f) * 180) / pi,
-      insideFov,
-      inside,
-    );
-    camera.updateProjectionMatrix();
-    camera.position.set(x, eye, z);
-    camera.lookAt(x, eye - 0.23 * landing * (1 - approach), 0);
-    hinge.rotation.y = 1.62 * open;
-    sleigh.visible = t > 0;
-    sleigh.scale.setScalar(0.54);
-    const altitude =
-      (1 - landing) * (3.22 + 1.97 * f + 3.7 * (1 - smooth(t, 0, 0.157)));
-    sleigh.position.set(
-      (-3.1 + 3.22 * ride) * Math.min(1, aspect) +
-        narrow * 1.68 * (1 - landing) +
-        5.8 * depart,
-      -3.22 + altitude,
-      2.64 - 1.28 * ride,
-    );
-    sleigh.rotation.set(0, 0.29, -0.16 * sin(pi * landing));
-    riderShadow.position.set(sleigh.position.x, -3.201, sleigh.position.z);
-    riderShadow.rotation.z = 0.29;
-    riderShadow.visible = altitude < 0.55;
-    const seat = sleigh.localToWorld(new T.Vector3(-2.12, 0.16, 0));
-    footShadow.visible = t > 0.48 && t < 0.69;
-    girl.visible = t > 0;
-    if (t < 0.69) {
-      if (girl.parent !== outside) outside.add(girl);
-      girl.scale.setScalar(0.54);
-      girl.position.set(
-        (seat.x - 5.8 * depart + 0.2 * step) * (1 - walk) -
-          0.032 * walk +
-          state.offset,
-        seat.y - 0.086 * step + 0.26 * sin(step * pi),
-        (seat.z - 0.68 * step) * (1 - walk),
-      );
-      footShadow.position.set(girl.position.x, -3.208, girl.position.z);
-      girl.rotation.y =
-        1.26 + 1.88 * step - 0.46 * sin(pi * walk) + state.facing;
-    } else {
+    state.stride = Number(stride);
+    pose(time, 0, state.hop < 0.35, 0, state.stride);
+    const { x, z } = girl.position;
+    state.eye ??= { x: 0.45, z: 6 };
+    state.eye.x = T.MathUtils.damp(state.eye.x, x, 4, dt);
+    state.eye.z = T.MathUtils.damp(state.eye.z, z, 4, dt);
+    yardCamera(state.eye.x, state.eye.z);
+    camera.lookAt(look);
+    chest.set(x, girl.position.y + 0.5, z);
+    lights.update(time, dt, chest, state.hop === 1 ? 0.62 : 0);
+  } else {
+    const t = state.travel,
+      walk = smooth(t, 0.49, 0.69),
+      approach = smooth(t, 0.4, 0.69),
+      inside = smooth(t, 0.69, 1);
+    const insideFov = (2 * Math.atan(Math.max(0.699, 0.49 / camera.aspect)) * 180) / pi;
+    if (t >= 0.69) {
       if (girl.parent !== room) room.add(girl);
       girl.scale.setScalar(1.12);
-      girl.position.set(
-        -1.072 * inside + state.offset,
-        0.046 * inside,
-        entryZ + (2.608 - entryZ) * inside,
-      );
+      girl.position.set(-1.072 * inside + state.offset, 0.046 * inside, entryZ + (2.608 - entryZ) * inside);
       girl.rotation.y = pi - 0.39 * inside + state.facing;
       girlShadow.visible = true;
       girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
+      camera.fov = T.MathUtils.lerp(photoFov, insideFov, inside);
+      camera.updateProjectionMatrix();
       camera.position.set(
         0,
         T.MathUtils.lerp(0.65 * ratio, 2.75, inside),
@@ -1124,17 +1364,63 @@ renderer.setAnimationLoop((ms) => {
       else renderer.render(room, camera);
       return;
     }
-    pose(
-      time,
-      t < 0.49 ? 1 - smooth(t, 0.36, 0.42) : Math.min(1, depart * 10),
-      t < 0.45,
-      0,
-      state.stride,
-    );
-    if (open > 0) {
-      drawThroughDoor();
-      return;
-    }
+    if (girl.parent !== outside) outside.add(girl);
+    girlShadow.visible = false;
+    girl.scale.setScalar(0.54);
+    const { from, blend } = state;
+    girl.position.set(-0.032 + state.offset, -3.21, 1.05 * (1 - walk)).lerp(from.girl, 1 - blend);
+    girl.rotation.y = T.MathUtils.lerp(from.yaw, pi * Math.sign(from.yaw || 1), blend) + state.facing;
+    footShadow.visible = true;
+    footShadow.position.set(girl.position.x, -3.2, girl.position.z);
+    camera.position.set(-0.032 * walk, -2.39 - 0.18 * approach, 5.9 - 4.25 * approach);
+    camera.lookAt(-0.032 * walk, -2.39 - 0.18 * approach - 0.23 * (1 - approach), 0);
+    camera.position.lerp(from.position, 1 - blend);
+    camera.quaternion.slerp(from.quaternion, 1 - blend);
+    camera.fov = T.MathUtils.lerp(from.fov, photoFov, blend);
+    pose(time, 0, false, 0, state.stride);
+  }
+  camera.updateProjectionMatrix();
+  if (state.door > 0) drawThroughDoor();
+  else renderer.render(outside, camera);
+}
+renderer.setAnimationLoop((ms) => {
+  const time = ms / 1000,
+    seconds = time - last,
+    dt = Math.min(0.06, seconds);
+  last = time;
+  // Trade resolution for smooth motion on slower devices.
+  slow = seconds > 0.03 && seconds < 0.5 ? slow + seconds : Math.max(0, slow - seconds);
+  if (slow > 1.5 && sharpness > 1 && devicePixelRatio > 1) {
+    sharpness = Math.max(1, Math.min(sharpness, devicePixelRatio) - 0.5);
+    slow = 0;
+    resize();
+  }
+  stepEnter(state, seconds, decorate);
+  if (wind) {
+    const level = { fly: 0.5, land: 0.35, gust: 0.45, yard: 0.16, title: 0.1 }[state.phase] ?? 0;
+    wind.gain.value = T.MathUtils.damp(wind.gain.value, level, 2, dt);
+  }
+  const goal = state.finished ? 1 : Math.min(1, items.length / total);
+  state.cheer = T.MathUtils.damp(state.cheer, goal, 3, dt);
+  const cheer = state.cheer;
+  walls.material.color.setScalar(0.5 + 0.5 * cheer);
+  needles.color.setScalar(0.5 + 0.5 * cheer);
+  for (const [light, full] of hallLights) light.intensity = full * (0.6 + 0.4 * cheer);
+  for (const [material, full] of fairy) material.color.copy(full).multiplyScalar(0.14 + 0.86 * cheer);
+  if (scene === valley.scene) {
+    if (state.phase === "fly" && valley.fly(Math.min(seconds, 0.16), axis(), pointerAim())) touchDown();
+    pose(time, 1, true);
+    valley.render(renderer, camera, sleigh, time);
+    const { hero } = valley;
+    lights.update(time, dt, chest.set(centre(hero.z) + hero.x, hero.y + 1.2, hero.z), 2.9);
+    if (state.phase === "fly" && hero.z < -44) say(hero.z > -75 ? "Dekati cahayanya" : "");
+    return;
+  }
+  const { angle: a, zoom: q } = state,
+    aspect = camera.aspect;
+  if (scene === outside) {
+    renderOutside(time, dt, seconds);
+    return;
   } else {
     const dist = 5.55;
     camera.fov =
@@ -1182,9 +1468,12 @@ renderer.setAnimationLoop((ms) => {
       camera.updateProjectionMatrix();
     }
     star.rotation.y = a;
+    // Light climbs the tree as ornaments are hung.
     bulbs.forEach(
       (bulb, i) =>
-        (bulb.material.opacity = 0.72 + 0.28 * sin(time * 2 + i * 17)),
+        (bulb.material.opacity =
+          (0.72 + 0.28 * sin(time * 2 + i * 17)) *
+          smooth(cheer * 1.15, i / bulbs.length, i / bulbs.length + 0.12)),
     );
     if (tools.hidden || drag) walkTo = a - (aspect < 0.8 ? 0.29 : 0.39);
     const delta = Math.atan2(
@@ -1217,3 +1506,4 @@ renderer.setAnimationLoop((ms) => {
   }
   renderer.render(scene, camera);
 });
+if (import.meta.env.DEV) window.game = { lights, girl, valley, houseLit, get state() { return state; } };

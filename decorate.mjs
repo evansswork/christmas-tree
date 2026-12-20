@@ -1,12 +1,13 @@
-import { chromium } from "playwright";
+import letter from "./letter.js";
+import { launch, url } from "./pilot.mjs";
 import assert from "node:assert/strict";
-const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+const b = await launch();
 const p = await b.newPage({
   viewport: { width: 800, height: 500 },
   reducedMotion: "reduce",
 });
 p.on("pageerror", (e) => console.error(e));
-await p.goto("http://localhost:5173/");
+await p.goto(url);
 await p.click("#start");
 await p.click("#skip");
 async function snap(i) {
@@ -39,4 +40,8 @@ await snap(21);
 await p.click("#action");
 await p.click("#mail");
 await p.click("#close");
+await p.click("#keep");
+assert.deepEqual(await p.locator("#card li").allInnerTexts(), letter.lights);
+await p.keyboard.press("Escape");
+assert(await p.isHidden("#veil"));
 await b.close();
