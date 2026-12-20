@@ -54,3 +54,30 @@ export const roam = (p) =>
     },
     "done",
   );
+// Finds every keepsake in the hall, walking round the tree, then returns to it.
+export const explore = (p) =>
+  steer(
+    p,
+    () => {
+      const { state, girl, home } = window.game;
+      if (state.phase !== "home") return "";
+      if (!document.querySelector("#door").hidden) return "done";
+      const g = girl.position,
+        next = home.nearest(girl)?.node.position ?? { x: 0, z: 0 };
+      let { x, z } = next;
+      const at = Math.atan2(g.x, g.z),
+        turn = Math.atan2(Math.sin(Math.atan2(x, z) - at), Math.cos(Math.atan2(x, z) - at));
+      if (Math.hypot(x, z) && Math.abs(turn) > 0.7) {
+        const a = at + Math.sign(turn) * 0.6;
+        x = Math.sin(a) * 5.4;
+        z = Math.cos(a) * 5.4;
+      }
+      const dx = x - g.x,
+        dz = z - g.z,
+        side = Math.cos(home.yaw) * dx - Math.sin(home.yaw) * dz,
+        ahead = -Math.sin(home.yaw) * dx - Math.cos(home.yaw) * dz,
+        far = Math.hypot(dx, dz) * 0.38;
+      return (side > far ? "d" : side < -far ? "a" : "") + (ahead > far ? "w" : ahead < -far ? "s" : "");
+    },
+    "done",
+  );

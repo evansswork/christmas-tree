@@ -1,5 +1,6 @@
 import { launch, url } from "./pilot.mjs";
 import assert from "node:assert/strict";
+import letter from "./letter.js";
 const browser = await launch();
 const p = await browser.newPage({
   hasTouch: true,
@@ -49,8 +50,21 @@ await p.waitForSelector("#door");
 await p.screenshot({ path: "/tmp/xmas22.jpg" });
 await p.tap("#door");
 await hold("w");
-await p.waitForSelector("#finish", { timeout: 60000 });
+await p.waitForFunction(() => window.game.state.phase === "home");
 await release();
+for (let i = 0; i < letter.memories.length; i++) {
+  assert(await p.isHidden("#door"));
+  await p.evaluate((i) => {
+    const { girl, home } = window.game;
+    const { x, z } = home.keepsakes[i].node.position;
+    girl.position.set(x, 0, z);
+  }, i);
+  await p.waitForFunction((i) => window.game.home.keepsakes[i].state === "held", i);
+  assert.equal(await p.innerText("#whisper"), letter.memories[i].line);
+}
+await stand(0, 3.5);
+await p.tap("#door");
+await p.waitForSelector("#finish");
 await p.screenshot({ path: "/tmp/xmas23.jpg" });
 await p.tap("#finish");
 await p.waitForSelector("#action");

@@ -13,7 +13,7 @@ let mode = null,
   progress = 0,
   offset = 0,
   aim = null;
-// mode: "fly" steers the sleigh, "roam" walks the yard, "enter" goes through the door.
+// mode: "fly" steers the sleigh, "roam" walks the yard, "enter" goes through the door, "home" walks the hall.
 export function setMode(next, doorway) {
   mode = next;
   onDoor = doorway;
@@ -30,7 +30,10 @@ export function setMode(next, doorway) {
 export function say(text) {
   if (guide.textContent !== text) guide.textContent = text;
 }
-export const offerDoor = (on) => (door.hidden = !on);
+export function offerDoor(on, text) {
+  door.hidden = !on;
+  if (on && door.textContent !== text) door.textContent = text;
+}
 export const pointerAim = () => aim;
 export function axis() {
   const keys = new Set(pressed.values()),
@@ -38,7 +41,7 @@ export function axis() {
   return { x: has("d") - has("a"), y: has("w") - has("s") };
 }
 function knock() {
-  if (mode === "roam" && !door.hidden) onDoor();
+  if (!door.hidden) onDoor();
 }
 door.onclick = knock;
 window.addEventListener("keydown", (e) => {
@@ -73,7 +76,8 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 canvas.addEventListener("pointermove", (e) => aim && steer(e));
 canvas.addEventListener("lostpointercapture", () => (aim = null));
-// Rail from the open doorway to the tree.
+// Rail from the open doorway into the hall, where free walking takes over.
+const INSIDE = 0.745;
 export function stepEnter(state, seconds, done) {
   if (mode !== "enter") return;
   const dt = Math.min(seconds, 0.16),
@@ -81,7 +85,7 @@ export function stepEnter(state, seconds, done) {
     old = progress,
     x = offset;
   state.door = Math.min(1, state.door + dt * 1.1);
-  if (state.door > 0.65) progress = MathUtils.clamp(progress + forward * dt * 0.195, 0.23, 1);
+  if (state.door > 0.65) progress = MathUtils.clamp(progress + forward * dt * 0.195, 0.23, INSIDE);
   // Funnel the approach through the doorway and finish beside the tree.
   const width =
     0.43 * (1 - MathUtils.smoothstep(progress, 0.09, 0.39)) +
@@ -94,8 +98,8 @@ export function stepEnter(state, seconds, done) {
   state.offset = offset;
   if (state.stride) state.facing = Math.atan2(x - offset, (progress - old) * 6);
   else state.facing *= Math.exp(-dt * 7);
-  say("Tahan ↑ menuju pohon");
-  if (progress >= 1) {
+  say("Tahan ↑ untuk masuk");
+  if (progress >= INSIDE) {
     setMode(null);
     done();
   }

@@ -5,10 +5,10 @@ const { sin, cos, PI, exp } = Math,
   tau = 2 * PI;
 // Height of the panorama's viewpoint, in world units.
 const EYE = 3.7;
-// Where walls and furniture meet the floor in hall.jpg: [pixel column, pixel row].
+// Where walls and furniture meet the floor in hall.webp: [pixel column, pixel row].
 const BASE = [
-  [0, 577], [118, 577], [132, 545], [275, 543], [300, 524], [380, 518], [490, 512], [540, 520],
-  [885, 524], [1220, 519], [1275, 512], [1370, 516], [1373, 525], [1379, 543], [1382, 551], [1560, 575], [1746, 583], [1756, 577], [1774, 577],
+  [0, 557], [118, 557], [150, 547], [275, 543], [300, 524], [380, 518], [490, 512], [540, 520],
+  [885, 524], [1220, 519], [1275, 512], [1370, 516], [1373, 525], [1379, 543], [1382, 551], [1560, 575], [1746, 583], [1749, 579], [1754, 562], [1758, 557], [1774, 557],
 ];
 const HEARTH = 0.879;
 function radius(u) {
@@ -37,8 +37,8 @@ function shell() {
         y = j <= wall ? (top * j) / wall : top + 5 * k,
         d = R * (1 - k) + 0.001;
       pos.push(sin(a) * d, y, -cos(a) * d);
-      // The chimney's flank was never photographed; leave it in shadow.
-      shade.push(...Array(3).fill(u * 1774 > 1361 && u * 1774 < 1380 ? 0.07 : 1));
+      // The chimney's flanks were never photographed; leave it in shadow.
+      shade.push(...Array(3).fill([[1361, 1380], [1748, 1755]].some(([from, to]) => u * 1774 > from && u * 1774 < to) ? 0.07 : 1));
       uv.push(u, 0.5 + Math.atan2(y - EYE, d) / PI);
       if (i && j) {
         const n = i * (rows + 1) + j,
@@ -165,7 +165,7 @@ void main(){
  #include <colorspace_fragment>
 }`,
 };
-export function createHall({ room, photo, renderer, add, glow }) {
+export function createHall({ room, photo, renderer, add, glow, light }) {
   const r = seeded(11),
     uniforms = { wake: { value: 0 }, flicker: { value: 1 }, time: { value: 0 } };
   // Everything that belongs to the photograph turns together.
@@ -189,7 +189,7 @@ export function createHall({ room, photo, renderer, add, glow }) {
  float gap=abs(fract(vMapUv.x-${HEARTH}+.5)-.5)*(1.-.8*smoothstep(.72,1.,vMapUv.y));
  float front=mix(.1,.66,wake);
  float on=1.-smoothstep(front-.1,front+.02,gap);
- vec3 unlit=mix(diffuseColor.rgb*.3,vec3(.32,.4,.7)*lum*.42,.55);
+ vec3 unlit=mix(diffuseColor.rgb*.5,vec3(.42,.45,.62)*lum*.6,.4);
  vec3 warm=diffuseColor.rgb*mix(1.,flicker,exp(-gap*14.));
  diffuseColor.rgb=mix(mix(unlit,warm,on),diffuseColor.rgb,1.-heat);
  // Snow keeps falling behind the glass.
@@ -206,7 +206,7 @@ export function createHall({ room, photo, renderer, add, glow }) {
   oak.wrapS = oak.wrapT = T.RepeatWrapping;
   oak.repeat.setScalar(30 / 6);
   const floor = add(room, new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ map: oak, bumpMap: oak, bumpScale: 1.2, roughness: 0.62 })));
-  const mirror = add(room, new Reflector(new T.PlaneGeometry(30, 30), { shader: polish, textureWidth: 768, textureHeight: 768, multisample: 0, clipBias: 0.002 }), 0, 0.005, 0);
+  const mirror = add(room, new Reflector(new T.PlaneGeometry(30, 30), { shader: polish, textureWidth: light ? 384 : 768, textureHeight: light ? 384 : 768, multisample: 0, clipBias: 0.002 }), 0, 0.005, 0);
   Object.assign(mirror.material, { transparent: true, blending: T.AdditiveBlending, depthWrite: false });
   const carpet = add(room, new T.Mesh(new T.CircleGeometry(3.05, 96), new T.MeshStandardMaterial({ map: rug(), roughness: 1 })), 0, 0.02, 0);
   for (const flat of [floor, mirror, carpet]) flat.rotation.x = -PI / 2;
@@ -229,11 +229,22 @@ export function createHall({ room, photo, renderer, add, glow }) {
   const tree = add(room, new T.PointLight(0xffb765, 0, 9, 1.5), 0, 1.7, 0);
   const top = add(room, new T.DirectionalLight(0xffd9a8, 0), 3, 7, 6);
   const sky = add(room, new T.HemisphereLight(0x8fa4d8, 0x6b3a1c, 1));
+  let facing = 0.69;
   return {
     mirror,
+    // World position in front of a column of the photograph.
+    at(u, d, out) {
+      const b = (u - facing) * tau;
+      return out.set(sin(b) * d, 0, -cos(b) * d);
+    },
+    // Distance from the tree to the wall in this direction.
+    reach(x, z) {
+      const u = Math.atan2(x, -z) / tau + facing;
+      return Math.min(...[-0.02, 0, 0.02].map((s) => radius((((u + s) % 1) + 1) % 1)));
+    },
     turn(aspect) {
       // Wide screens show both the moon and the hearth; tall ones face the window.
-      const u = aspect < 0.8 ? 0.6 : 0.69;
+      const u = (facing = aspect < 0.8 ? 0.64 : 0.69);
       stage.rotation.y = u * tau;
       room.environmentRotation.y = (u - 0.25) * tau;
       return room.environmentRotation;

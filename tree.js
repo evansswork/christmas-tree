@@ -14,7 +14,7 @@ function strand() {
     return { t, x: R * cos(a), y, z: R * sin(a) };
   });
 }
-export function createTree({ parent, trunk }) {
+export function createTree({ parent, trunk, light }) {
   const r = seeded(24),
     lamps = strand(),
     cell = 0.22,
@@ -28,13 +28,15 @@ export function createTree({ parent, trunk }) {
           if (!grid.has(id)) grid.set(id, []);
           grid.get(id).push(l);
         }
+  const tufts = light ? 6 : 9,
+    width = light ? 0.0115 : 0.0085;
   const position = [],
     color = [],
     normal = [],
     lampLight = [];
-  function needle(x, y, z, a, len, dy, c, width, depth) {
-    const u = sin(a) * width,
-      v = cos(a) * width,
+  function needle(x, y, z, a, len, dy, c, half, depth) {
+    const u = sin(a) * half,
+      v = cos(a) * half,
       tx = x + cos(a) * len,
       ty = y + dy,
       tz = z + sin(a) * len;
@@ -75,8 +77,8 @@ export function createTree({ parent, trunk }) {
             l = (0.1 + 0.17 * R) * (1 - 0.55 * t),
             tint = Math.min(3, floor(t * 2.3 + r() * 1.5));
           needle(x, h, z, b, l, 0.06, greens[tint], 0.022, depth);
-          for (let n = 0; n < 9; n++) {
-            const f = n / 9;
+          for (let n = 0; n < tufts; n++) {
+            const f = n / tufts;
             needle(
               x + cos(b) * l * f,
               h + 0.06 * f,
@@ -85,7 +87,7 @@ export function createTree({ parent, trunk }) {
               0.05 + r() * 0.085,
               (r() - 0.25) * 0.11,
               greens[Math.min(4, tint + (r() < 0.2 ? 1 : 0))],
-              0.0085,
+              width,
               depth,
             );
           }

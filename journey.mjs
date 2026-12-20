@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fly, launch, roam, url } from "./pilot.mjs";
+import { explore, fly, launch, roam, url } from "./pilot.mjs";
 import letter from "./letter.js";
 const b = await launch();
 const p = await b.newPage({ viewport: { width: 650, height: 420 } });
@@ -20,8 +20,14 @@ assert.equal(await p.evaluate(() => window.game.lights.count()), letter.lights.l
 await shot(7);
 await p.click("#door");
 await p.keyboard.down("ArrowUp");
-await p.locator("#finish").waitFor();
+await p.waitForFunction(() => window.game.state.phase === "home");
 await p.keyboard.up("ArrowUp");
+// The tree opens once every keepsake in the hall has been found.
+assert(await p.isHidden("#door"));
+await explore(p);
+assert(await p.evaluate(() => window.game.home.keepsakes.every((k) => k.state === "held")));
+await p.keyboard.press("e");
+await p.locator("#finish").waitFor();
 await shot(8);
 console.log("Journey completed");
 await b.close();

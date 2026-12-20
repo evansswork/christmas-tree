@@ -1,7 +1,7 @@
 import * as T from "three";
 import { seeded } from "./nature.js";
 const { sin, cos, PI } = Math;
-export function actors({ outside, add, group, box, ball, mesh, warm, gold }) {
+export function actors({ outside, batch, add, group, box, ball, mesh, warm, gold }) {
   const r = seeded(7),
     ink = 0x1a1114,
     cream = 0xffeacd;
@@ -171,6 +171,7 @@ export function actors({ outside, add, group, box, ball, mesh, warm, gold }) {
   const torso = group(girl, 0, 0.65, 0);
   for (const part of [...girl.children])
     if (part !== torso && !boots.includes(part)) torso.attach(part);
+  for (const part of [head, torso]) batch(part, true);
 
   const sleigh = group(outside),
     horse = group(sleigh, 1.11, 0, 0),

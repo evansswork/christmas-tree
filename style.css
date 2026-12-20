@@ -480,6 +480,10 @@ article {
   font-size: 28px;
   color: #ffca57;
 }
+#palette #keepsake {
+  font-size: 27px;
+  color: #ffb765;
+}
 #palette [data-tone]:nth-child(6) {
   font-size: 28px;
   color: #ceeeff;
@@ -704,4 +708,8 @@ article :focus-visible {
   #premise {
     display: none;
   }
+}
+
+#whisper.last {
+  top: 36vh;
 }

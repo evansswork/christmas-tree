@@ -6,6 +6,7 @@ import { firCard, firGeometry } from "./nature.js";
 import { actors } from "./actors.js";
 import { createHall } from "./hall.js";
 import { createTree } from "./tree.js";
+import { createHome } from "./home.js";
 import "./style.css";
 import * as T from "three";
 import { gsap } from "gsap";
@@ -15,7 +16,8 @@ const $ = (s) => document.querySelector(s),
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true }),
   camera = new T.PerspectiveCamera(48, 1, 0.05, 500);
-let sharpness = 2;
+// Phones start at a lower internal resolution; text stays sharp.
+let sharpness = touch ? 1.5 : 2;
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
   renderer.setSize(innerWidth, innerHeight, false);
@@ -55,17 +57,20 @@ function mesh(p, g, c, x, y, z, w, h, d) {
 const box = (p, c, ...a) => mesh(p, cube, c, ...a),
   ball = (p, c, x, y, z, w, h = w, d = w) =>
     mesh(p, sphere, c, x, y, z, w, h, d);
-function batch(root) {
+// Draw repeated shapes as one instance set; `rigid` keeps moving child groups apart.
+function batch(root, rigid) {
   const sets = new Map();
   root.updateWorldMatrix(true, true);
   const inv = root.matrixWorld.clone().invert();
-  root.traverse((m) => {
+  const collect = (m) => {
     if (m.isMesh) {
       const key = m.geometry.uuid + m.material.uuid;
       if (!sets.has(key)) sets.set(key, []);
       sets.get(key).push(m);
     }
-  });
+  };
+  if (rigid) root.children.forEach(collect);
+  else root.traverse(collect);
   for (const list of sets.values())
     if (list.length > 1) {
       const m = new T.InstancedMesh(
@@ -133,7 +138,7 @@ const houseLit = { value: 1 },
   pane = lit(0xfff4cd);
 const loader = new T.TextureLoader();
 const [chalet, reflections] = await Promise.all(
-  ["/chalet.jpg", "/hall.jpg"].map((path) => loader.loadAsync(path)),
+  ["/chalet.webp", "/hall.webp"].map((path) => loader.loadAsync(path)),
 ).catch((err) => {
   $("#start").textContent = "Gagal memuat · Coba lagi";
   $("#start").disabled = false;
@@ -355,13 +360,13 @@ const decor = group(room),
 reflections.colorSpace = T.SRGBColorSpace;
 reflections.mapping = T.EquirectangularReflectionMapping;
 gold.envMap = reflections;
-const { girl, sleigh, pose } = actors({ outside, add, group, box, ball, mesh, warm, gold });
+const { girl, sleigh, pose } = actors({ outside, batch, add, group, box, ball, mesh, warm, gold });
 const fir = firGeometry(5);
 const yard = createYard({ scene: outside, group, box, mesh, glow, add, fir, white });
 const valley = createValley({ glow, group, box, mesh, batch, card: firCard(renderer, fir) });
 // Framing while dressing the tree: girl, tree and star all stay in view.
 const VIEW = { dist: 6.3, y: 2.8, look: 1.95, half: 0.64, side: 0.46 };
-const hall = createHall({ room, photo: reflections, renderer, add, glow });
+const hall = createHall({ room, photo: reflections, renderer, add, glow, light: touch });
 const shadow = texture((c) => {
   const g = c.createRadialGradient(256, 256, 10, 256, 256, 256);
   g.addColorStop(0, "#130502ed");
@@ -395,6 +400,7 @@ const evergreen = group(room);
 evergreen.scale.copy(tree.scale);
 const { lamps, update: lightTree } = createTree({
   parent: evergreen,
+  light: touch,
   trunk: new T.MeshStandardMaterial({ color: 0x3a1e0e, roughness: 1 }),
 });
 lamps.forEach(({ t, x, y, z }, i) => {
@@ -618,6 +624,21 @@ const lights = createLights({
     if (n === total) gsap.delayedCall(reduced ? 0 : 0.9, ignite);
   },
 });
+const home = createHome({
+  room,
+  hall,
+  glow,
+  memories: letter.memories,
+  onFind(k) {
+    read.add(k.i);
+    kept.push(k.i);
+    lights.say(k.line);
+    if (timer) [76, 79, 84].forEach((n, i) => setTimeout(() => chime(n), i * 130));
+  },
+});
+// Keepsakes found but not yet hung, and the memories she has already read.
+const kept = [],
+  read = new Set();
 const flightLights = lights.lights.slice(0, -2);
 function fog(on, seconds = 1) {
   return gsap.to(mist, { autoAlpha: on ? 1 : 0, duration: reduced ? 0 : seconds });
@@ -651,7 +672,11 @@ function reset() {
     bend: 0,
     lift: 0,
     inspect: 0,
+    finale: 0,
   };
+  kept.length = 0;
+  read.clear();
+  home.show("away");
   resetGift();
   houseLit.value = 1;
   lights.reset();
@@ -853,10 +878,16 @@ function removeItem(item) {
   });
 }
 function updateCount() {
+  const slot = $("#keepsake");
+  if (slot.hidden && kept.length) slot.click();
+  slot.hidden = !kept.length;
+  if (slot.hidden && choice === 7) $("[data-tone]").click();
   $("#undo").disabled = !items.length;
   $("#finish").textContent = items.length ? "Selesai ✦" : "Hias otomatis";
   const n = items.length;
-  $("#hint").textContent = !n
+  $("#hint").textContent = kept.length
+    ? (n ? n + " hiasan. " : "") + kept.length + " kenangan siap digantung. Ketuk pohon"
+    : !n
     ? "Pohonnya masih redup. Pilih hiasan, lalu ketuk pohon"
     : n < total
       ? n + " hiasan, " + (total - n) + " lagi sampai pohon menyala"
@@ -865,7 +896,14 @@ function updateCount() {
 function place(point, index) {
   const item = group(room, point.x, point.y, point.z);
   item.rotation.y = Math.atan2(point.x, point.z);
-  if (index === 4) {
+  if (index === 7) {
+    item.keepsake = kept.shift();
+    const charm = add(item, home.model(item.keepsake), 0, 0, 0.06);
+    charm.scale.setScalar(1.15);
+    glow(item, 0, 0, 0.02, 0.8, 0xffb765);
+    if (!read.has(item.keepsake)) lights.say(letter.memories[item.keepsake].line);
+    read.add(item.keepsake);
+  } else if (index === 4) {
     mesh(item, star.geometry, gold, 0, 0, 0, 0.52, 0.52, 0.52);
     glow(item, 0, 0, 0.065, 0.56, 0xffc255);
   } else if (index === 5) {
@@ -902,7 +940,7 @@ function place(point, index) {
     mesh(item, ornamentGeometry, choices[index], 0, 0, 0, 1, 1.27, 1);
   else ball(item, choices[index], 0, 0, 0, 0.168);
   if (index < 4) box(item, gold, 0, 0.177, 0, 0.08, 0.078, 0.08);
-  if (index >= 5) batch(item);
+  if (index === 5 || index === 6) batch(item);
   items.push(item);
   if (!reduced)
     gsap.from(item.scale, {
@@ -924,9 +962,42 @@ document.querySelectorAll("[data-tone]").forEach(
     }),
 );
 $("#undo").onclick = () => {
-  if (items.length) removeItem(items.pop());
+  if (items.length) {
+    const item = items.pop();
+    if (item.keepsake !== undefined) kept.unshift(item.keepsake);
+    removeItem(item);
+  }
   updateCount();
 };
+// Inside, she is free to wander; the tree waits until all keepsakes are found.
+function arrive() {
+  enter();
+  state.phase = "home";
+  room.add(girl);
+  girl.rotation.set(0, girl.rotation.y, 0);
+  girl.scale.setScalar(1.12);
+  sleigh.visible = false;
+  home.show("free");
+  setMode("home", () => {
+    setMode(null);
+    const at = Math.atan2(girl.position.x, girl.position.z);
+    // A breath of mist covers the move to the decorating view.
+    timeline = gsap.timeline().add(fog(true, 0.35)).call(() => {
+      decorate();
+      state.walk = walkTo = at;
+      state.angle = at + 0.39;
+    });
+  });
+}
+function guideHome() {
+  const next = home.nearest(girl),
+    near = Math.hypot(girl.position.x, girl.position.z) < 4;
+  offerDoor(!next && near, "Hias pohon");
+  if (next) {
+    const n = home.keepsakes.filter((k) => k.state === "free").length;
+    say(n + " kenangan " + (n < letter.memories.length ? "lagi" : "tersimpan di sini") + ". Coba dekati " + next.place);
+  } else say(near ? (touch ? "Ketuk Hias pohon" : "Hias pohon · E") : "Bawa kenangannya ke pohon");
+}
 function decorate() {
   setMode(null);
   gsap.killTweensOf([state, mist, houseLit, ignite]);
@@ -937,6 +1008,8 @@ function decorate() {
   lights.show(false);
   sleigh.visible = false;
   enter();
+  home.show("away");
+  kept.splice(0, Infinity, ...letter.memories.keys());
   room.add(girl);
   girl.rotation.set(0, girl.rotation.y, 0);
   girl.scale.setScalar(1.12);
@@ -981,7 +1054,7 @@ $("#finish").onclick = () => {
       const a = i * 2.4,
         y = 0.97 + i * 0.106,
         R = (5.17 - y) * 0.46;
-      place(new T.Vector3(sin(a) * R, y, cos(a) * R), i % 7);
+      place(new T.Vector3(sin(a) * R, y, cos(a) * R), [5, 8, 13].includes(i) && kept.length ? 7 : i % 7);
     }
   tools.hidden = true;
   state.finished = true;
@@ -1067,12 +1140,22 @@ mail.onclick = () => {
 };
 $("#close").onclick = () => {
   veil.hidden = true;
-  end.hidden = false;
-  shine.visible = false;
-  gsap.to(state, { zoom: 0, duration: reduced ? 0 : 1 });
-  gsap.to(state, { bend: 0, lift: 0, inspect: 0, duration: reduced ? 0 : 1 });
-  gsap.to(pivot.rotation, { x: 0, duration: reduced ? 0 : 0.9 });
+  if (state.finale) end.hidden = false;
+  else toWindow();
 };
+// After the letter she walks to the window, and the last line appears.
+function toWindow() {
+  shine.visible = false;
+  state.finale = 0.001;
+  timeline = gsap
+    .timeline()
+    .to(state, { bend: 0, lift: 0, duration: reduced ? 0 : 0.8 })
+    .to(pivot.rotation, { x: 0, duration: reduced ? 0 : 0.9 }, "<")
+    .to(state, { finale: 1, duration: reduced ? 0 : 7, ease: "sine.inOut" }, reduced ? 0 : 0.4)
+    .call(() => lights.say(letter.last, true))
+    .to({}, { duration: reduced ? 0 : 1.6 })
+    .call(() => (end.hidden = false));
+}
 $("#read").onclick = reveal;
 $("#again").onclick = reset;
 $("#keep").onclick = () => {
@@ -1090,14 +1173,17 @@ window.addEventListener("keydown", (e) => {
   else if (!paper.hidden) $("#close").click();
 });
 canvas.onpointerdown = (e) => {
-  if ((!tools.hidden || !end.hidden) && veil.hidden) {
+  if (state.phase === "home" || !tools.hidden) {
     gsap.killTweensOf(state, "angle");
     drag = { x: e.clientX, y: e.clientY, angle: state.angle };
     canvas.setPointerCapture(e.pointerId);
   }
 };
 canvas.onpointermove = (e) => {
-  if (drag) {
+  if (drag && state.phase === "home") {
+    home.turn((drag.x - e.clientX) * 0.006);
+    drag.x = e.clientX;
+  } else if (drag) {
     state.angle = drag.angle - (e.clientX - drag.x) * 0.008;
     if (!tools.hidden && Math.abs(e.clientX - drag.x) > 7)
       walkTo = state.angle - 0.39;
@@ -1140,8 +1226,8 @@ canvas.onpointerup = (e) => {
     $("#hint").textContent = "Pilih cabang yang masih kosong";
     return;
   }
-  place(p, choice);
   if (timer) chime(72 + choice * 3);
+  place(p, choice);
   gsap.fromTo(
     state,
     { reach: 1.9 },
@@ -1178,7 +1264,7 @@ function guideYard() {
   const left = total - lights.count();
   const near = girl.position.z < 1.75 && Math.abs(girl.position.x) < 0.8;
   const ready = !left && houseLit.value > 0.6;
-  offerDoor(ready && near);
+  offerDoor(ready && near, "Buka pintu");
   if (ready) say(near ? (touch ? "Ketuk Buka pintu" : "Buka pintu · E") : "Rumahnya menyala. Pergilah ke pintu");
   else if (left) {
     const ahead = lights.lights.some((l) => l.state === "free" && l.home.z < girl.position.z + 0.8);
@@ -1289,6 +1375,40 @@ function renderOutside(time, dt, seconds) {
   if (state.door > 0) drawThroughDoor();
   else renderer.render(outside, camera);
 }
+const heading = new T.Vector3();
+function strollToWindow(f) {
+  hall.at(0.556, 1, heading);
+  const { x, z } = heading,
+    { x: gx, z: gz } = girl.position;
+  // Round the tree on the open side, then straight up to the glass.
+  const from = Math.atan2(gx, gz),
+    to = Math.atan2(x, z),
+    turn = (((to - from) % tau) - tau) % tau,
+    at = (k) => {
+      const a = from + turn * smooth(k, 0, 0.8),
+        d = T.MathUtils.lerp(Math.hypot(gx, gz), 7.6, smooth(k, 0.2, 1));
+      return [sin(a) * d, cos(a) * d];
+    };
+  const [x0, z0] = at(f),
+    [x1, z1] = at(Math.min(1, f + 0.02));
+  const yaw = f < 0.97 ? Math.atan2(x1 - x0, z1 - z0) : to;
+  girl.position.set(x0, 0.046, z0);
+  girl.rotation.y += Math.atan2(sin(yaw - girl.rotation.y), cos(yaw - girl.rotation.y)) * smooth(f, 0, 0.12);
+  // The tree stays lit at the edge of the frame, the moon above her.
+  const narrow = Math.max(0, 1 - camera.aspect),
+    back = -3 + 1.6 * narrow,
+    aside = 3.7 - 0.7 * narrow,
+    k = smooth(f, 0, 0.85);
+  wide.set(x * back + z * aside, 2.1, z * back - x * aside);
+  look.set(x * 9 + z * aside * 0.45, 4.9, z * 9 - x * aside * 0.45);
+  const start = camera.quaternion.clone();
+  camera.position.lerp(wide, k);
+  camera.lookAt(look);
+  camera.quaternion.slerpQuaternions(start, camera.quaternion.clone(), k);
+  camera.fov = T.MathUtils.lerp(camera.fov, (2 * Math.atan(Math.max(0.62, 0.36 / camera.aspect)) * 180) / pi, k);
+  camera.updateProjectionMatrix();
+  return f > 0.01 && f < 0.985 ? 1 : 0;
+}
 renderer.setAnimationLoop((ms) => {
   const time = ms / 1000,
     seconds = time - last,
@@ -1303,12 +1423,12 @@ renderer.setAnimationLoop((ms) => {
     } else if (scene === room) hall.mirror.visible = false;
     slow = 0;
   }
-  stepEnter(state, seconds, decorate);
+  stepEnter(state, seconds, arrive);
   if (wind) {
-    const level = { fly: 0.5, land: 0.35, gust: 0.45, yard: 0.16, title: 0.1, room: 0.03 }[state.phase] ?? 0;
+    const level = { fly: 0.5, land: 0.35, gust: 0.45, yard: 0.16, title: 0.1, home: 0.03, room: 0.03 }[state.phase] ?? 0;
     wind.gain.value = T.MathUtils.damp(wind.gain.value, level, 2, dt);
   }
-  const goal = state.finished ? 1 : Math.min(1, items.length / total);
+  const goal = state.finished ? 1 : Math.min(1, Math.max(items.length / total, read.size * 0.1));
   state.cheer = T.MathUtils.damp(state.cheer, goal, 3, dt);
   const cheer = state.cheer;
   if (scene === valley.scene) {
@@ -1329,6 +1449,15 @@ renderer.setAnimationLoop((ms) => {
   if (scene === outside) {
     renderOutside(time, dt, seconds);
     return;
+  } else if (state.phase === "home") {
+    const step = Math.min(seconds, 0.16),
+      moving = home.walk(girl, axis(), step);
+    girl.visible = girlShadow.visible = true;
+    girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
+    home.update(time, dt, girl);
+    home.camera(camera, girl, dt);
+    pose(time, 0, false, 0, Number(moving));
+    guideHome();
   } else {
     const { dist } = VIEW;
     camera.fov =
@@ -1392,10 +1521,11 @@ renderer.setAnimationLoop((ms) => {
       girl.position.lerp(new T.Vector3(-0.73, 0.046, giftZ + 0.56), q);
       girl.rotation.y = T.MathUtils.lerp(girl.rotation.y, 2.13, q);
     }
+    let pace = Math.min(1, Math.abs(delta) * 8) * (1 - q);
+    if (state.finale) pace = strollToWindow(state.finale);
     girl.visible = true;
     girlShadow.visible = true;
     girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
-    const pace = Math.min(1, Math.abs(delta) * 8) * (1 - q);
     pose(
       time,
       pace,
@@ -1408,4 +1538,4 @@ renderer.setAnimationLoop((ms) => {
   }
   renderer.render(scene, camera);
 });
-if (import.meta.env.DEV) window.game = { lights, girl, valley, houseLit, get state() { return state; } };
+if (import.meta.env.DEV) window.game = { home, renderer, lights, girl, valley, houseLit, get state() { return state; } };

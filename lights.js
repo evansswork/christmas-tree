@@ -21,11 +21,12 @@ export function createLights({ glow, add, lines, onCollect }) {
     [...hud.children].forEach((b, i) => b.classList.toggle("on", i < n));
     hud.setAttribute("aria-label", n + " dari " + lights.length + " cahaya");
   }
-  function say(text) {
+  function say(text, stay) {
     clearTimeout(quiet);
     whisper.textContent = text;
     whisper.hidden = !text;
-    if (text) quiet = setTimeout(() => (whisper.hidden = true), 4600);
+    whisper.classList.toggle("last", !!stay);
+    if (text && !stay) quiet = setTimeout(() => (whisper.hidden = true), 4600);
   }
   return {
     lights,

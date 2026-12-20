@@ -18,6 +18,11 @@ await snap(12);
 await p.click("#left");
 await p.keyboard.press("ArrowRight");
 await p.waitForTimeout(500);
+// Keepsakes are hung first, and undo hands them back.
+await p.mouse.click(400, 210);
+assert.match(await p.innerText("#hint"), /1 hiasan\. 2 kenangan/);
+await p.click("#undo");
+assert.match(await p.innerText("#hint"), /^3 kenangan/);
 for (const name of ["Bintang emas", "Salju", "Tongkat permen"]) {
   await p.click('[aria-label="' + name + '"]');
   await p.mouse.click(400, 210);
@@ -40,6 +45,7 @@ await snap(21);
 await p.click("#action");
 await p.click("#mail");
 await p.click("#close");
+await p.getByText(letter.last).waitFor({ timeout: 5000 });
 await p.click("#keep");
 assert.deepEqual(await p.locator("#card li").allInnerTexts(), letter.lights);
 await p.keyboard.press("Escape");
