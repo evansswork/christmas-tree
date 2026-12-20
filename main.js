@@ -1,0 +1,450 @@
+import "./style.css";
+import * as T from "three";
+import { gsap } from "gsap";
+import letter from "./letter";
+const $ = (s) => document.querySelector(s),
+  canvas = $("canvas"),
+  reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const renderer = new T.WebGLRenderer({ canvas, antialias: true }),
+  camera = new T.PerspectiveCamera(48, 1, 0.05, 150);
+function resize() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+resize();
+onresize = resize;
+const outside = new T.Scene(),
+  room = new T.Scene(),
+  pi = Math.PI,
+  tau = 2 * pi,
+  { sin, cos, random: r } = Math;
+let scene = outside;
+function add(parent, obj, x = 0, y = 0, z = 0) {
+  parent.add(obj);
+  obj.position.set(x, y, z);
+  return obj;
+}
+const group = (...a) => add(a[0], new T.Group(), ...a.slice(1));
+const cube = new T.BoxGeometry(),
+  sphere = new T.SphereGeometry(1, 14, 10),
+  cone = new T.ConeGeometry(1, 1, 10);
+const lit = (c) => new T.MeshBasicMaterial({ color: c }),
+  mats = new Map();
+function mesh(p, g, c, x, y, z, w, h, d) {
+  if (typeof c === "number") {
+    if (!mats.has(c)) mats.set(c, new T.MeshStandardMaterial({ color: c }));
+    c = mats.get(c);
+  }
+  const m = add(p, new T.Mesh(g, c), x, y, z);
+  m.scale.set(w, h, d);
+  return m;
+}
+const box = (p, c, ...a) => mesh(p, cube, c, ...a),
+  ball = (p, c, x, y, z, w, h = w, d = w) =>
+    mesh(p, sphere, c, x, y, z, w, h, d);
+function batch(root) {
+  const sets = new Map();
+  root.updateWorldMatrix(true, true);
+  const inv = root.matrixWorld.clone().invert();
+  root.traverse((m) => {
+    if (m.isMesh) {
+      const key = m.geometry.uuid + m.material.uuid;
+      if (!sets.has(key)) sets.set(key, []);
+      sets.get(key).push(m);
+    }
+  });
+  for (const list of sets.values())
+    if (list.length > 1) {
+      const m = new T.InstancedMesh(
+        list[0].geometry,
+        list[0].material,
+        list.length,
+      );
+      list.forEach((o, i) => {
+        m.setMatrixAt(i, inv.clone().multiply(o.matrixWorld));
+        o.removeFromParent();
+      });
+      root.add(m);
+    }
+}
+function texture(draw) {
+  const el = document.createElement("canvas");
+  el.width = el.height = 512;
+  draw(el.getContext("2d"));
+  const tex = new T.CanvasTexture(el);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+const halo = texture((c) => {
+  const g = c.createRadialGradient(256, 256, 0, 256, 256, 256);
+  ["white", "#ffffff66", "#ffffff19", "#ffffff00"].forEach((a, i) =>
+    g.addColorStop([0, 0.1, 0.45, 1][i], a),
+  );
+  c.fillStyle = g;
+  c.fillRect(0, 0, 512, 512);
+});
+function glow(p, x, y, z, size, color) {
+  const o = add(
+    p,
+    new T.Sprite(
+      new T.SpriteMaterial({
+        map: halo,
+        color,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    ),
+    x,
+    y,
+    z,
+  );
+  o.scale.setScalar(size);
+  return o;
+}
+outside.background = texture((c) => {
+  const g = c.createLinearGradient(0, 0, 0, 512);
+  ["#030d23", "#102c50", "#6084a1", "#f8b99d"].forEach((v, i) =>
+    g.addColorStop(i / 3, v),
+  );
+  c.fillStyle = g;
+  c.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 1200; i++) {
+    c.fillStyle = "rgba(255,255,255," + r() + ")";
+    c.fillRect(r() * 512, r() * 340, r() * 1.1, 0.8);
+  }
+});
+outside.fog = new T.FogExp2(0x597598, 0.022);
+outside.add(new T.HemisphereLight(0xc5dcff, 0x7892bc, 1.45));
+add(outside, new T.DirectionalLight(0xffecda, 1.6), -6, 9, 4);
+const village = group(outside),
+  snow = 0xe1efff,
+  warm = lit(0xffcc73),
+  white = lit(0xfff4cd);
+box(village, snow, 0, -0.22, 0, 120, 0.4, 100);
+for (let i = 0; i < 40; i++)
+  mesh(
+    village,
+    cone,
+    0x8298b8,
+    r() * 100 - 50,
+    0,
+    -30 - r() * 12,
+    9,
+    12 + r() * 14,
+    9,
+  );
+function pine(x, z, h) {
+  for (let j = 0; j < 5; j++) {
+    const w = h * (0.26 - j * 0.04),
+      y = h * (0.28 + 0.14 * j);
+    mesh(village, cone, 0x123341, x, y, z, w, h * 0.39, w);
+    mesh(
+      village,
+      cone,
+      snow,
+      x,
+      y + h * 0.045,
+      z,
+      w * 0.95,
+      h * 0.34,
+      w * 0.95,
+    );
+  }
+}
+for (let i = 0; i < 235; i++) {
+  const x = (r() - 0.5) * 64,
+    z = r() * 42 - 27;
+  if (Math.abs(x) > 5 || z < -5) pine(x, z, 2 + r() * 6);
+}
+function house(x, z, s) {
+  const h = group(village, x, 0, z);
+  h.scale.setScalar(s);
+  box(h, 0x613729, 0, 1.6, 0, 7, 3.2, 5);
+  for (let i = 0; i < 15; i++)
+    box(h, 0x784631, 0, 0.1 + i * 0.21, 2.5, 7, 0.19, 0.11);
+  for (const a of [-1, 1]) {
+    box(h, snow, a * 1.86, 4, 0, 4.55, 0.28, 6).rotation.z = -a * 0.51;
+    for (let i = 0; i < 10; i++)
+      ball(h, white, a * (0.2 + i * 0.38), 4.82 - i * 0.21, 3, 0.048);
+  }
+  for (let i = 0; i < 12; i++)
+    box(h, 0x593528, 0, 3.2 + 0.15 * i, 0, 6.9 - i * 0.56, 0.17, 5);
+  for (const a of [-2.55, 0, 2.55]) {
+    box(h, 0x371917, a, 1.75, 2.59, 1.95, 2, 0.1);
+    box(h, warm, a, 1.75, 2.66, 1.75, 1.82, 0.08);
+    if (a) {
+      box(h, 0x391a10, a, 1.75, 2.72, 0.08, 1.88, 0.1);
+      box(h, 0x391a10, a, 1.75, 2.72, 1.8, 0.08, 0.1);
+    }
+    glow(h, a, 1.75, 2.9, 3.6, 0xff9a39);
+  }
+  box(h, 0x652f23, 2.3, 4.4, 0, 0.63, 2, 0.7);
+}
+house(0, 0, 1);
+for (let i = 0; i < 18; i++)
+  house((i % 2 ? 1 : -1) * (6 + r() * 14), r() * 16 - 15, 0.45 + r() * 0.5);
+batch(village);
+const moon = ball(outside, lit(0xfff4d6), 0, 0, 0, 1.65);
+moon.material.fog = false;
+glow(moon, 0, 0, 0, 7, 0xffdda0);
+const flakes = new T.BufferGeometry(),
+  xyz = new Float32Array(6000);
+for (let i = 0; i < xyz.length; i += 3)
+  xyz.set([r() * 34 - 17, r() * 18, r() * 30 - 10], i);
+flakes.setAttribute("position", new T.BufferAttribute(xyz, 3));
+outside.add(
+  new T.Points(
+    flakes,
+    new T.PointsMaterial({
+      map: halo,
+      size: 0.14,
+      transparent: true,
+      depthWrite: false,
+    }),
+  ),
+);
+const sleigh = group(outside, -12, 5, 10);
+function rod(p, c, x, y, X, Y, z, w = 0.03) {
+  box(
+    p,
+    c,
+    (x + X) / 2,
+    (y + Y) / 2,
+    z,
+    Math.hypot(X - x, Y - y),
+    w,
+    w,
+  ).rotation.z = Math.atan2(Y - y, X - x);
+}
+const legs = [];
+for (let i = 0; i < 3; i++) {
+  const deer = group(sleigh, i * 1.65, i * 0.23, 0),
+    fur = 0x623220;
+  ball(deer, fur, 0, 0, 0, 0.47, 0.2, 0.2);
+  rod(deer, fur, 0.31, 0, 0.52, 0.44, 0, 0.21);
+  ball(deer, fur, 0.61, 0.45, 0, 0.23, 0.14, 0.14);
+  ball(deer, lit(0xff4830), 0.84, 0.44, 0, 0.05);
+  for (const a of [-1, 1]) {
+    const z = a * 0.1;
+    rod(deer, 0xf4c782, 0.54, 0.54, 0.28, 0.93, z, 0.04);
+    rod(deer, 0xf4c782, 0.42, 0.73, 0.17, 0.78, z);
+    rod(deer, 0xf4c782, 0.42, 0.73, 0.47, 1, z);
+    for (const b of [-1, 1]) {
+      const leg = group(deer, b * 0.28, 0, z);
+      legs.push([leg, a * b]);
+      rod(leg, fur, 0, 0, b * 0.15, -0.31, 0, 0.087);
+      rod(leg, fur, b * 0.15, -0.31, b * 0.4, -0.48, 0, 0.055);
+    }
+  }
+  rod(deer, warm, -1.27, -0.14, 0.4, 0.11, 0.18, 0.018);
+}
+box(sleigh, 0xa01512, -2, 0.02, 0, 1.54, 0.54, 0.81);
+ball(sleigh, 0xa21517, -2.45, 0.45, 0, 0.44);
+ball(sleigh, 0xb12516, -1.8, 0.44, 0, 0.32);
+ball(sleigh, snow, -1.8, 0.79, 0, 0.24);
+mesh(sleigh, cone, 0xbb1214, -1.8, 1.1, 0, 0.25, 0.4, 0.25);
+for (const a of [-0.39, 0.39]) {
+  rod(sleigh, warm, -2.93, -0.39, -1.16, -0.39, a, 0.07);
+  rod(sleigh, warm, -1.16, -0.39, -0.94, -0.18, a, 0.07);
+  rod(sleigh, warm, -2.82, 0.31, -1.22, 0.31, a, 0.08);
+}
+room.background=new T.Color(0x32160e)
+room.add(new T.HemisphereLight(0xffe1b0,0x986449,.9))
+add(room,new T.PointLight(0xffb74b,32),2.8,1.1,-1.8)
+add(room,new T.PointLight(0xffda99,27),-2,4,2)
+add(room,new T.DirectionalLight(0xffedce,1.45),4,7,4)
+const decor=group(room),gold=new T.MeshStandardMaterial({color:0xffb535,metalness:.42,roughness:.21})
+const woods=[0x643722,0x532b1b,0x482418,0x62331d]
+for(let i=-16;i<=16;i++){
+ box(decor,woods[Math.floor(r()*4)],i*.45,-.08,0,.444,.15,14)
+ for(let j=0;j<4;j++){
+ const wall=group(decor);wall.rotation.y=j*pi/2
+ box(wall,woods[(i+16)%4],i*.45,3,-6,.446,7,.2)
+ if(i%5===0)box(wall,0x31150f,i*.45,3,-5.82,.18,7,.25)
+ }}
+box(decor,0x3d1b10,0,6,0,14,.2,14)
+for(const x of [-3,0]){
+ box(decor,0x170e10,x,2.8,-5.7,2.88,4.5,.28)
+ for(let j=-1;j<=1;j++)for(let k=-2;k<=2;k++)
+ box(decor,lit(0x284663),x+.86*j,2.8+k*.82,-5.54,.78,.74,.1)
+ for(let j=0;j<8;j++)box(decor,0x680e18,x-1.5+j*.09,2.7,-5.37+sin(j*2)*.09,.16,5.3,.23)}
+const hearth=group(decor,3,0,-2.7);hearth.rotation.y=-.34
+box(hearth,0x24100b,0,3,0,3,6,1)
+for(let i=0;i<19;i++)for(let j=-2;j<=2;j++){
+ if(i<5&&Math.abs(j)<2)continue
+ box(hearth,i<6?0xb7946a:woods[i%4],j*.6,.16+i*.32,.52,.59,.31,.18)}
+box(hearth,0xd6ab74,0,1.95,.58,3.46,.2,.75)
+box(hearth,0x1a0803,0,.72,.54,1.9,1.44,.08)
+for(let i=0;i<80;i++){
+ const a=tau*i/80
+ ball(hearth,i%7?0x194225:0xbb1510,.73*cos(a),3.23+.73*sin(a),.72,.14+r()*.09)}
+for(let i=-6;i<=6;i++){
+ ball(hearth,0x13351c,i*.24,2.09,.87,.19);ball(hearth,warm,i*.24,2.1,1.05,.04)}
+const flames=[]
+for(let i=0;i<26;i++){
+ const f=mesh(hearth,cone,lit(i%2?0xffad21:0xff5b05),r()*1.5-.75,.4,.85+r()*.2,.13,1,.15)
+ flames.push(f)}
+glow(hearth,0,.64,1.32,3,0xff7512)
+for(const [rad,col] of [[2.65,0x660e16],[2.49,0xbd8a4f],[2.44,0x801420],[2.31,0xc69560],[2.28,0x651020]])
+ mesh(decor,new T.CircleGeometry(rad,96),col,0,.015+(3-rad)*.01,0,1,1,1).rotation.x=-pi/2
+const tree=group(decor)
+box(tree,0x482611,0,1,0,.32,2,.32)
+const foliage=[],colors=[]
+function needle(x,y,z,a,len,dy,c,width){
+ const u=sin(a)*width,v=cos(a)*width
+ foliage.push(x-u,y,z+v,x+u,y,z-v,x+cos(a)*len,y+dy,z+sin(a)*len)
+ for(let i=0;i<3;i++)colors.push(c.r,c.g,c.b)
+}
+const greens=[0x092718,0x113b23,0x1e5431,0x387042,0x628348].map(c=>new T.Color(c))
+for(let i=0;i<37;i++){
+ const y=.66+i*.104,R=(4.54-y)*.4
+ for(let j=0;j<10+R*17;j++){
+ const a=j*2.4+i*1.82+r()*.2,L=R*(.77+r()*.28)
+ for(let k=0;k<14;k++){
+ const t=k/14,x=cos(a)*L*t,z=sin(a)*L*t,h=y-.26*t+.14*t**4
+ for(const side of [-1,1]){
+ const b=a+side*(.38+r()*.78),l=(.12+.18*R)*(1-.52*t)
+ const shade=Math.floor(t*2+r()*1.7)
+ needle(x,h,z,b,l,.08,greens[shade],.055)
+ for(let n=0;n<10;n++){
+ const f=n/10
+ needle(x+cos(b)*l*f,h+.08*f,z+sin(b)*l*f,b+(r()-.5)*2.7,.045+r()*.084,r()*.107,greens[Math.min(4,shade+(r()<.22?1:0))],.011)
+ }
+ }
+ }
+ }}
+const geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.Float32BufferAttribute(foliage,3))
+geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+foliage.length=colors.length=0
+add(tree,new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})))
+const red=new T.MeshStandardMaterial({color:0xcf0615,roughness:.15,metalness:.22})
+for(let i=0;i<650;i++){
+ const t=i/650,a=t*tau*12,y=.66+t*3.72+.08*sin(5*a),R=(4.56-y)*.4+.06,x=R*cos(a),z=R*sin(a)
+ if(i%5===0){
+ const s=.075+r()*.068
+ ball(tree,[red,gold,red,0xffebc6][i%4],x,y,z,s)
+ box(tree,gold,x,y+s,z,.056,.055,.056)
+ }else{
+ ball(tree,i%3?white:warm,x,y,z,.026)
+ if(i%3===0)glow(tree,x,y,z,.37,0xff9828)
+ }}
+const shape=new T.Shape()
+for(let i=0;i<10;i++){
+ const a=i*pi/5,s=i%2?.17:.41
+ shape[i?'lineTo':'moveTo'](sin(a)*s,cos(a)*s)}
+shape.closePath()
+const star=add(tree,new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.08,bevelThickness:.035,bevelSize:.03}),warm),0,4.73,0)
+glow(tree,0,4.78,.14,1.85,0xffad36)
+function gift(parent,x,z,s,c){
+ const p=group(parent,x,.04,z);p.rotation.y=r()-.5
+ box(p,c,0,s*.4,0,s,s*.8,s)
+ const lid=group(p,0,s*.83,0)
+ box(lid,c,0,0,0,s*1.05,.13,s*1.05)
+ for(let i=0;i<2;i++){
+ const wrap=group(p);wrap.rotation.y=i*pi/2
+ box(wrap,gold,0,s*.4,0,s*.135,s*.82,s*1.01)
+ box(lid,gold,0,.07,0,i?s*1.06:.1,.02,i?.1:s*1.06)
+ mesh(lid,new T.TorusGeometry(.1,.026,6,16),gold,i?.1:-.1,.15,0,1,.65,1).rotation.z=i?.45:-.45}
+ return lid
+}
+for(let i=1;i<13;i++)gift(decor,1.68*sin(i*tau/13),1.68*cos(i*tau/13),.46+r()*.36,[red,0xf2d5a2,0x145134][i%3])
+const lid=gift(room,0,1.94,.72,red),shine=glow(room,0,.68,1.98,2,0xffbc54)
+shine.visible=false
+batch(decor)
+const intro=$('#intro'),skip=$('#skip'),end=$('#end'),veil=$('#veil'),mail=$('#mail'),paper=$('article'),music=$('#music')
+$('em').textContent=$('h2').textContent=letter.to
+$('p').textContent=letter.body
+$('footer').textContent=letter.from
+let audio,timer,note=0
+function chime(n){
+ const tone=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime
+ tone.frequency.value=440*2**((n-69)/12)
+ gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.055,t+.025)
+ gain.gain.exponentialRampToValueAtTime(.0001,t+2)
+ tone.connect(gain).connect(audio.destination);tone.start();tone.stop(t+2)}
+function toggle(){
+ audio??=new AudioContext()
+ if(timer){clearInterval(timer);timer=null;audio.suspend()}
+ else{
+ audio.resume()
+ const notes=[67,69,67,64,0,0,67,69,67,64,0,0,74,74,71,0,0,0,72,72,67,0,0,0]
+ const play=()=>{const n=notes[note++%notes.length];if(n)chime(n)}
+ play();timer=setInterval(play,480)}
+ music.setAttribute('aria-pressed',!!timer)}
+music.onclick=toggle
+let state={},timeline,drag
+function reset(){
+ timeline?.kill()
+ state={travel:0,angle:0,zoom:0}
+ scene=outside;canvas.style.opacity=1
+ lid.position.y=.72*.83;lid.rotation.z=0;shine.visible=false
+ intro.hidden=false;skip.hidden=end.hidden=veil.hidden=true
+ gsap.set(intro,{opacity:1})
+}
+reset()
+function reveal(){
+ skip.hidden=true;veil.hidden=false;mail.hidden=false;paper.hidden=true
+ mail.classList.remove('open');mail.focus()
+}
+function enter(){scene=room;canvas.style.opacity=1}
+skip.onclick=()=>{
+ timeline?.kill();intro.hidden=true;enter();state.angle=tau;state.zoom=0
+ shine.visible=true;lid.position.y=1.04;lid.rotation.z=.4;reveal()}
+$('#start').onclick=()=>{
+ if(!audio)toggle()
+ if(reduced){intro.hidden=true;skip.onclick();return}
+ skip.hidden=false
+ timeline=gsap.timeline({defaults:{ease:'sine.inOut'}})
+ .to(intro,{opacity:0,duration:.8,onComplete:()=>intro.hidden=true})
+ .to(state,{travel:1,duration:8},0)
+ .to(canvas,{opacity:0,duration:.5},7.5)
+ .call(()=>scene=room)
+ .to(canvas,{opacity:1,duration:1})
+ .to(state,{angle:tau,duration:12},8)
+ .to(state,{zoom:1,duration:2})
+ .call(()=>shine.visible=true)
+ .to(lid.position,{y:1.08,duration:.85})
+ .to(lid.rotation,{z:.4,duration:.85},'<')
+ .call(reveal)}
+mail.onclick=()=>{
+ mail.classList.add('open')
+ if(timer)chime(84)
+ setTimeout(()=>{mail.hidden=true;paper.hidden=false;paper.scrollTop=0;$('#close').focus()},reduced?0:600)}
+$('#close').onclick=()=>{
+ veil.hidden=true;end.hidden=false;shine.visible=false
+ gsap.to(state,{zoom:0,duration:reduced?0:1})
+ gsap.to(lid.position,{y:.72*.83});gsap.to(lid.rotation,{z:0})}
+$('#read').onclick=reveal
+$('#again').onclick=reset
+canvas.onpointerdown=e=>{if(!end.hidden&&veil.hidden){drag=e.clientX;canvas.setPointerCapture(e.pointerId)}}
+canvas.onpointermove=e=>{if(drag!=null){state.angle-=(e.clientX-drag)*.008;drag=e.clientX}}
+canvas.onlostpointercapture=()=>drag=null
+let last=0
+renderer.setAnimationLoop(ms=>{
+ const time=ms/1000,dt=Math.min(.06,time-last);last=time
+ const {travel:t,angle:a,zoom:q}=state,aspect=camera.aspect
+ if(scene===outside){
+ camera.fov=48;camera.updateProjectionMatrix()
+ const y=6.8-5.05*t
+ camera.position.set(0,y,19-15.5*t)
+ camera.lookAt(0,y+(1-t)*1.8,0)
+ moon.position.set(-8*Math.min(aspect,1.6),15,-12)
+ sleigh.visible=t>0&&t<.88
+ sleigh.position.set((t*2.65-1.16)*Math.max(aspect,1)*8,y+.65+sin(t*7)*.62,camera.position.z-9+6*t)
+ sleigh.scale.setScalar(Math.min(1,aspect*1.25)*(1-.68*t))
+ legs.forEach(([o,b])=>o.rotation.z=b*sin(time*9)*.52)
+ for(let i=1;i<xyz.length;i+=3){xyz[i]-=dt*(.7+i%5*.17);if(xyz[i]<0)xyz[i]=18}
+ flakes.attributes.position.needsUpdate=true
+ }else{
+ camera.fov=Math.max(54,2*Math.atan(.355/aspect)*180/pi);camera.updateProjectionMatrix()
+ const dist=5.58-q*1.85
+ camera.position.set(sin(a)*dist,2.48+.5*sin(a)-q*.95,cos(a)*dist)
+ camera.lookAt(0,2.5-1.71*q,q*1.94)
+ flames.forEach((f,i)=>{f.scale.y=.68+.36*sin(time*6+i)+.21*cos(time*11+i);f.position.y=f.scale.y*.5})
+ }
+ renderer.render(scene,camera)
+})
