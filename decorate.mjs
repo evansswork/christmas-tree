@@ -1,0 +1,31 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+const p = await b.newPage({
+  viewport: { width: 800, height: 500 },
+  reducedMotion: "reduce",
+});
+p.on("pageerror", (e) => console.error(e));
+await p.goto("http://localhost:5173/");
+await p.click("#start");
+async function snap(i) {
+  await p.waitForTimeout(1200);
+  await p.screenshot({ path: "/tmp/xmas" + i + ".jpg" });
+}
+await snap(12);
+await p.click("#left");
+await p.keyboard.press("ArrowRight");
+await p.waitForTimeout(500);
+await p.click('[aria-label="Emas"]');
+await p.mouse.click(400, 210);
+await snap(13);
+assert.match(await p.innerText("#hint"), /1 hiasan/);
+await p.click("#undo");
+await p.setViewportSize({ width: 390, height: 780 });
+await snap(14);
+await p.mouse.click(195, 320);
+assert.match(await p.innerText("#hint"), /1 hiasan/);
+await p.click("#finish");
+await p.click("#mail");
+await p.click("#close");
+await b.close();

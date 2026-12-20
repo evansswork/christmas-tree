@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "smoke": "node check.mjs && node journey.mjs"
+    "smoke": "node decorate.mjs && node journey.mjs && node check.mjs"
   },
   "keywords": [],
   "author": "",

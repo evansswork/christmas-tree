@@ -1,3 +1,4 @@
+import { actors } from "./actors";
 import "./style.css";
 import * as T from "three";
 import { gsap } from "gsap";
@@ -113,16 +114,32 @@ add(outside, new T.DirectionalLight(0xffd490, 2), -4, 6, -3);
 const chalet = new T.TextureLoader().load("/chalet.jpg");
 chalet.colorSpace = T.SRGBColorSpace;
 const plane = new T.PlaneGeometry();
-mesh(
+// Project the image onto the facade, roof, balcony and snow-covered approach.
+const facade = new T.PlaneGeometry((10 * 1672) / 941, 10, 180, 120);
+const pos = facade.attributes.position;
+for (let i = 0; i < pos.count; i++) {
+  const x = pos.getX(i),
+    y = pos.getY(i);
+  const roof = y - 0.01 + Math.abs(x) * 0.51;
+  const depth =
+    y < -4.48
+      ? 3.157 + (-4.48 - y) * 6.3
+      : y < -3.22
+        ? 11.22 * (1 + 3.22 / y)
+        : Math.abs(x) < 4.24 && roof > 1.22 && roof < 1.58
+          ? 0.38
+          : Math.abs(x) < 3.37 && y < -0.69 && y > -1.28
+            ? 0.27
+            : 0;
+  const k = 1 - depth / 11.22;
+  pos.setXYZ(i, x * (y < -4.48 ? 0.72 : k), y < -3.22 ? -3.22 : y * k, depth);
+}
+add(
   outside,
-  plane,
-  new T.MeshBasicMaterial({ map: chalet }),
-  0,
-  0,
-  0,
-  (10 * 1672) / 941,
-  10,
-  1,
+  new T.Mesh(
+    facade,
+    new T.MeshBasicMaterial({ map: chalet, side: T.DoubleSide }),
+  ),
 );
 // Door edges in the chalet photograph, expressed in world units.
 const doorway = group(outside, -0.032, -2.5, 0.012);
@@ -148,75 +165,41 @@ mesh(
 const light = mesh(doorway, plane, white, 0, 0, 0, 0.9, 1.39, 1);
 const spill = glow(doorway, 0, 0, 0.02, 3, 0xffbe62);
 const smooth = (t, a, b) => T.MathUtils.smoothstep(t, a, b);
+const flake = texture((c) => {
+  const g = c.createRadialGradient(256, 256, 0, 256, 256, 256);
+  g.addColorStop(0, "#ffffff");
+  g.addColorStop(0.22, "#edf6ffca");
+  g.addColorStop(0.5, "#edf6ff26");
+  g.addColorStop(1, "#ffffff00");
+  c.fillStyle = g;
+  c.fillRect(0, 0, 512, 512);
+});
 const flakes = new T.BufferGeometry(),
-  xyz = new Float32Array(6000);
+  xyz = new Float32Array(12000);
 for (let i = 0; i < xyz.length; i += 3)
-  xyz.set([r() * 34 - 17, r() * 12 - 6, r() * 11], i);
+  xyz.set([r() * 19 - 9.5, r() * 12 - 6, r() * 11], i);
 flakes.setAttribute("position", new T.BufferAttribute(xyz, 3));
 outside.add(
   new T.Points(
     flakes,
     new T.PointsMaterial({
-      map: halo,
-      size: 0.055,
+      map: flake,
+      size: 0.083,
       transparent: true,
       depthWrite: false,
     }),
   ),
 );
-const sleigh = group(outside, -12, 5, 10);
-function rod(p, c, x, y, X, Y, z, w = 0.03) {
-  box(
-    p,
-    c,
-    (x + X) / 2,
-    (y + Y) / 2,
-    z,
-    Math.hypot(X - x, Y - y),
-    w,
-    w,
-  ).rotation.z = Math.atan2(Y - y, X - x);
-}
-const legs = [];
-for (let i = 0; i < 3; i++) {
-  const deer = group(sleigh, i * 1.65, i * 0.04, 0),
-    fur = 0x643821;
-  ball(deer, fur, 0, 0, 0, 0.47, 0.2, 0.2);
-  ball(deer, fur, 0.38, 0.2, 0, 0.145, 0.32, 0.14).rotation.z = -0.45;
-  ball(deer, 0xffeed8, -0.42, 0.07, 0, 0.12, 0.055, 0.065);
-  ball(deer, 0x921414, 0.42, 0.25, 0, 0.16, 0.063, 0.16).rotation.z = -0.45;
-  for (const sign of [-1, 1]) {
-    ball(deer, 0x120900, 0.61, 0.5, 0.125 * sign, 0.025);
-    ball(deer, fur, 0.49, 0.59, 0.11 * sign, 0.065, 0.1, 0.041).rotation.z =
-      0.7;
-    ball(deer, warm, 0.45, 0.26, 0.165 * sign, 0.032);
-  }
-  ball(deer, fur, 0.61, 0.45, 0, 0.23, 0.14, 0.14);
-  ball(deer, lit(0xff4830), 0.84, 0.44, 0, 0.05);
-  for (const a of [-1, 1]) {
-    const z = a * 0.1;
-    rod(deer, 0xf4c782, 0.54, 0.54, 0.28, 0.93, z, 0.04);
-    rod(deer, 0xf4c782, 0.42, 0.73, 0.17, 0.78, z);
-    rod(deer, 0xf4c782, 0.42, 0.73, 0.47, 1, z);
-    for (const b of [-1, 1]) {
-      const leg = group(deer, b * 0.28, 0, z);
-      legs.push([leg, a * b]);
-      rod(leg, fur, 0, 0, b * 0.15, -0.31, 0, 0.087);
-      rod(leg, fur, b * 0.15, -0.31, b * 0.4, -0.48, 0, 0.055);
-    }
-  }
-  rod(deer, warm, -1.27, -0.14, 0.4, 0.11, 0.18, 0.018);
-}
-box(sleigh, 0xa01512, -2, 0.02, 0, 1.54, 0.54, 0.81);
-ball(sleigh, 0xa21517, -2.45, 0.45, 0, 0.44);
-ball(sleigh, 0xb12516, -1.8, 0.44, 0, 0.32);
-ball(sleigh, snow, -1.8, 0.79, 0, 0.24);
-mesh(sleigh, cone, 0xbb1214, -1.8, 1.1, 0, 0.25, 0.4, 0.25);
-for (const a of [-0.39, 0.39]) {
-  rod(sleigh, warm, -2.93, -0.39, -1.16, -0.39, a, 0.07);
-  rod(sleigh, warm, -1.16, -0.39, -0.94, -0.18, a, 0.07);
-  rod(sleigh, warm, -2.82, 0.31, -1.22, 0.31, a, 0.08);
-}
+const { girl, sleigh, pose } = actors({
+  outside,
+  add,
+  group,
+  box,
+  ball,
+  mesh,
+  warm,
+});
+add(outside, new T.DirectionalLight(0xffe5cd, 1.9), 2, 5, 5);
 room.background = new T.Color(0x32160e);
 room.add(new T.HemisphereLight(0xffe1b0, 0x986449, 0.9));
 add(room, new T.PointLight(0xffb74b, 32), 3.7, 1.1, -3.5);
@@ -228,102 +211,31 @@ const decor = group(room),
     metalness: 0.42,
     roughness: 0.21,
   });
-const grain = texture((c) => {
-  c.fillStyle = "#fff3df";
-  c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 2500; i++) {
-    const x = r() * 512,
-      y = r() * 512;
-    c.strokeStyle = "rgba(56,21,5," + r() * 0.19 + ")";
-    c.beginPath();
-    c.moveTo(x, y);
-    c.bezierCurveTo(x + 4, y + 80, x - 5, y + 120, x, y + 250);
-    c.stroke();
-  }
-});
-const woods = [0x643722, 0x532b1b, 0x482418, 0x62331d].map(
-  (color) => new T.MeshStandardMaterial({ color, map: grain }),
-);
-const reflections = texture((c) => {
-  c.fillStyle = "#442619";
-  c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 45; i++) {
-    c.fillStyle = i % 2 ? "#ffe19f" : "#fff7e5";
-    c.fillRect(r() * 512, 100 + r() * 170, 4 + r() * 12, 12 + r() * 70);
-  }
-});
+const reflections = new T.TextureLoader().load("/hall.jpg");
+reflections.colorSpace = T.SRGBColorSpace;
 reflections.mapping = T.EquirectangularReflectionMapping;
 gold.envMap = reflections;
-for (let i = -16; i <= 16; i++) {
-  box(decor, woods[Math.floor(r() * 4)], i * 0.45, -0.08, 0, 0.444, 0.15, 14);
-  for (let j = 0; j < 4; j++) {
-    const wall = group(decor);
-    wall.rotation.y = (j * pi) / 2;
-    box(wall, woods[(i + 16) % 4], i * 0.45, 3, -6, 0.446, 7, 0.2);
-    if (i % 6 === 0) box(wall, 0x31150f, i * 0.45, 3, -5.82, 0.18, 7, 0.25);
-  }
-}
-box(decor, 0x3d1b10, 0, 6, 0, 14, 0.2, 14);
-for (const x of [-3, 0]) {
-  box(decor, 0x170e10, x, 2.8, -5.7, 2.88, 4.5, 0.28);
-  for (let j = -1; j <= 1; j++)
-    for (let k = -2; k <= 2; k++)
-      box(
-        decor,
-        lit(0x284663),
-        x + 0.86 * j,
-        2.8 + k * 0.82,
-        -5.54,
-        0.78,
-        0.74,
-        0.1,
-      );
-  for (let j = 0; j < 8; j++)
-    box(
-      decor,
-      0x680e18,
-      x - 1.5 + j * 0.09,
-      2.7,
-      -5.37 + sin(j * 2) * 0.09,
-      0.16,
-      5.3,
-      0.23,
-    );
-}
-const hearth = group(decor, 4.6, 0, -4.6);
-hearth.rotation.y = -0.77;
-box(hearth, 0x24100b, 0, 3, 0, 3, 6, 1);
-for (let i = 0; i < 19; i++)
-  for (let j = -2; j <= 2; j++) {
-    if (i < 5 && Math.abs(j) < 2) continue;
-    box(
-      hearth,
-      i < 6 ? 0xb7946a : woods[i % 4],
-      j * 0.6,
-      0.16 + i * 0.32,
-      0.52,
-      0.59,
-      0.31,
-      0.18,
-    );
-  }
-box(hearth, 0xd6ab74, 0, 1.95, 0.58, 3.46, 0.2, 0.75);
-box(hearth, 0x1a0803, 0, 0.72, 0.54, 1.9, 1.44, 0.08);
-for (let i = 0; i < 80; i++) {
-  const a = (tau * i) / 80;
-  ball(
-    hearth,
-    i % 7 ? 0x194225 : 0xbb1510,
-    0.73 * cos(a),
-    3.23 + 0.73 * sin(a),
-    0.72,
-    0.14 + r() * 0.09,
-  );
-}
-for (let i = -6; i <= 6; i++) {
-  ball(hearth, 0x13351c, i * 0.24, 2.09, 0.87, 0.19);
-  ball(hearth, warm, i * 0.24, 2.1, 1.05, 0.04);
-}
+// Continuous cylindrical hall with a radial floor and a pitched ceiling.
+const hall = new T.LatheGeometry(
+  [
+    new T.Vector2(0.001, 0),
+    new T.Vector2(13, 0),
+    new T.Vector2(13, 11),
+    new T.Vector2(0.001, 15),
+  ],
+  128,
+);
+const uv = hall.attributes.uv;
+for (let i = 0; i < uv.count; i++)
+  uv.setXY(i, 1 - uv.getX(i), [0, 0.413, 0.9, 1][i % 4]);
+const walls = add(
+  room,
+  new T.Mesh(
+    hall,
+    new T.MeshBasicMaterial({ map: reflections, side: T.DoubleSide }),
+  ),
+);
+walls.rotation.y = 0.55;
 const shadow = texture((c) => {
   const g = c.createRadialGradient(256, 256, 10, 256, 256, 256);
   g.addColorStop(0, "#130502ed");
@@ -342,26 +254,10 @@ function contact(x, z, w) {
     -pi / 2;
 }
 contact(0, 0, 5);
-contact(4, -4, 4);
-const flames = [];
-for (let i = 0; i < 5; i++)
-  box(hearth, 0x411909, 0, 0.09 + i * 0.06, 1.23, 1.65, 0.13, 0.17).rotation.z =
-    0.12 * sin(i * 3.5);
-for (let i = 0; i < 26; i++) {
-  const f = mesh(
-    hearth,
-    cone,
-    lit(i % 2 ? 0xffad21 : 0xff5b05),
-    r() * 1.5 - 0.75,
-    0.4,
-    0.85 + r() * 0.2,
-    0.13,
-    1,
-    0.15,
-  );
-  flames.push(f);
-}
-glow(hearth, 0, 0.64, 1.32, 3, 0xff7512);
+const riderShadow = mesh(outside, plane, shade, 0, -3.208, 0, 4, 1.35, 1);
+riderShadow.rotation.x = -pi / 2;
+const girlShadow = mesh(room, plane, shade, 0, 0.045, 0, 1.23, 0.75, 1);
+girlShadow.rotation.x = -pi / 2;
 for (const [rad, col] of [
   [2.65, 0x660e16],
   [2.49, 0xbd8a4f],
@@ -409,7 +305,7 @@ for (let i = 0; i < 37; i++) {
     R = (4.54 - y) * 0.4;
   for (let j = 0; j < 10 + R * 17; j++) {
     const a = j * 2.4 + i * 1.82 + r() * 0.2,
-      L = R * (0.84 + r() * 0.3 + 0.07 * sin(i * 1.2));
+      L = R * (0.81 + r() * 0.35 + 0.123 * sin(i * 1.2));
     for (let k = 0; k < 14; k++) {
       const t = k / 14,
         x = cos(a) * L * t,
@@ -418,7 +314,10 @@ for (let i = 0; i < 37; i++) {
       for (const side of [-1, 1]) {
         const b = a + side * (0.38 + r() * 0.78),
           l = (0.12 + 0.18 * R) * (1 - 0.52 * t);
-        const shade = Math.floor(t * 2 + r() * 1.7);
+        const shade = Math.max(
+          0,
+          Math.floor(t * 2.2 + r() * 1.6 + 0.49 * sin(i * 1.2)),
+        );
         needle(x, h, z, b, l, 0.08, greens[shade], 0.055);
         for (let n = 0; n < 7; n++) {
           const f = n / 7;
@@ -427,7 +326,7 @@ for (let i = 0; i < 37; i++) {
             h + 0.08 * f,
             z + sin(b) * l * f,
             b + (r() - 0.5) * 2.7,
-            0.045 + r() * 0.084,
+            0.045 + r() * 0.098,
             r() * 0.107,
             greens[Math.min(4, shade + (r() < 0.22 ? 1 : 0))],
             0.011,
@@ -462,7 +361,7 @@ for (let i = 0; i < 650; i++) {
     R = (4.56 - y) * 0.4 + 0.06,
     x = R * cos(a),
     z = R * sin(a);
-  if (i % 6 === 0) {
+  if (i % 24 === 0) {
     const s = (0.061 + r() * 0.071) * (1 - 0.38 * t);
     ball(tree, [red, gold, red, 0xffebc6][(i / 6) % 4], x, y, z, s);
     box(tree, gold, x, y + s, z, 0.056, 0.055, 0.056);
@@ -492,7 +391,7 @@ const star = add(
   5.2,
   0,
 );
-glow(room, 0, 5.23, 0.14, 1.85, 0xffad36);
+const starGlow = glow(room, 0, 5.23, 0.14, 1.85, 0xffad36);
 function gift(parent, x, z, s, c) {
   contact(x, z, s * 2.45);
   const p = group(parent, x, 0.04, z);
@@ -586,6 +485,10 @@ function reset() {
   timeline?.kill();
   state = { travel: 0, angle: 0, zoom: 0 };
   scene = outside;
+  outside.add(girl);
+  girl.visible = false;
+  items.splice(0).forEach((item) => item.removeFromParent());
+  tools.hidden = true;
   canvas.style.opacity = 1;
   lid.position.y = 0.72 * 0.83;
   lid.rotation.z = 0;
@@ -594,7 +497,6 @@ function reset() {
   skip.hidden = end.hidden = veil.hidden = true;
   gsap.set(intro, { opacity: 1 });
 }
-reset();
 function reveal() {
   skip.hidden = true;
   veil.hidden = false;
@@ -607,17 +509,132 @@ function enter() {
   scene = room;
   canvas.style.opacity = 1;
 }
+const tools = $("#tools"),
+  items = [],
+  target = new T.Mesh(
+    new T.ConeGeometry(2.34, 5.12, 80),
+    new T.MeshBasicMaterial(),
+  );
+target.position.y = 2.61;
+target.updateMatrixWorld();
+const ray = new T.Raycaster(),
+  pointer = new T.Vector2();
+let choice = 0,
+  walkTo = 0;
+const choices = [
+  red,
+  gold,
+  new T.MeshStandardMaterial({ color: 0xfefaf0, envMap: reflections }),
+  new T.MeshStandardMaterial({
+    color: 0x2683c9,
+    envMap: reflections,
+    metalness: 0.36,
+  }),
+];
+const ornamentGeometry = new T.OctahedronGeometry(0.19);
+function updateCount() {
+  $("#undo").disabled = !items.length;
+  $("#finish").textContent = items.length ? "Selesai ✦" : "Hias otomatis";
+  $("#hint").textContent = items.length
+    ? items.length + " hiasan · Geser untuk memutar"
+    : "Pilih warna, lalu ketuk pohon";
+}
+function place(point, index) {
+  const item = group(room, point.x, point.y, point.z);
+  if (index === 3)
+    mesh(item, ornamentGeometry, choices[index], 0, 0, 0, 1, 1.27, 1);
+  else ball(item, choices[index], 0, 0, 0, 0.168);
+  box(item, gold, 0, 0.177, 0, 0.08, 0.078, 0.08);
+  items.push(item);
+  if (!reduced)
+    gsap.from(item.scale, {
+      x: 0.01,
+      y: 0.01,
+      z: 0.01,
+      duration: 0.34,
+      ease: "back.out",
+    });
+  updateCount();
+}
+document.querySelectorAll("[data-tone]").forEach(
+  (button, i) =>
+    (button.onclick = () => {
+      choice = i;
+      document
+        .querySelectorAll("[data-tone]")
+        .forEach((b) => b.setAttribute("aria-pressed", b === button));
+    }),
+);
+$("#undo").onclick = () => {
+  items.pop()?.removeFromParent();
+  updateCount();
+};
+function decorate() {
+  enter();
+  room.add(girl);
+  girl.scale.setScalar(1.12);
+  state.walk = walkTo = -0.39;
+  state.reach = 0;
+  state.angle = 0;
+  state.zoom = 0;
+  star.visible = starGlow.visible = false;
+  skip.hidden = true;
+  tools.hidden = false;
+  updateCount();
+}
 skip.onclick = () => {
   timeline?.kill();
   intro.hidden = true;
-  enter();
-  state.angle = tau;
-  state.zoom = 0;
-  shine.visible = true;
-  lid.position.y = 1.04;
-  lid.rotation.z = 0.4;
-  reveal();
+  decorate();
 };
+function moveGirl(sign) {
+  if (tools.hidden) return;
+  walkTo += sign * 0.41;
+  const angle =
+    state.angle +
+    Math.atan2(sin(walkTo - state.angle), cos(walkTo - state.angle));
+  gsap.to(state, {
+    angle: angle - Math.max(-0.39, Math.min(0.39, angle - state.angle)),
+    duration: reduced ? 0 : 0.34,
+    overwrite: "auto",
+  });
+  $("#hint").textContent = "Ketuk pohon untuk memasang hiasan";
+}
+$("#left").onclick = () => moveGirl(-1);
+$("#right").onclick = () => moveGirl(1);
+window.addEventListener("keydown", (e) => {
+  if (!tools.hidden && ["ArrowLeft", "ArrowRight", "a", "d"].includes(e.key)) {
+    e.preventDefault();
+    if (!e.repeat) moveGirl(e.key === "a" || e.key === "ArrowLeft" ? -1 : 1);
+  }
+});
+$("#finish").onclick = () => {
+  if (!items.length)
+    for (let i = 0; i < 32; i++) {
+      const a = i * 2.4,
+        y = 0.97 + i * 0.106,
+        R = (5.17 - y) * 0.46;
+      place(new T.Vector3(sin(a) * R, y, cos(a) * R), i % 4);
+    }
+  tools.hidden = true;
+  star.visible = starGlow.visible = true;
+  gsap.killTweensOf(state, "angle");
+  const start = state.angle;
+  const endAngle = Math.ceil(start / tau) * tau;
+  walkTo = -0.96;
+  timeline = gsap
+    .timeline({ defaults: { ease: "sine.inOut" } })
+    .to(state, {
+      angle: endAngle - start < 4 ? endAngle + tau : endAngle,
+      duration: reduced ? 0 : 7,
+    })
+    .to(state, { zoom: 1, duration: reduced ? 0 : 1.5 })
+    .call(() => (shine.visible = true))
+    .to(lid.position, { y: 1.08, duration: 0.85 })
+    .to(lid.rotation, { z: 0.4, duration: 0.85 }, "<")
+    .call(reveal);
+};
+reset();
 $("#start").onclick = () => {
   if (!audio) toggle();
   if (reduced) {
@@ -635,14 +652,8 @@ $("#start").onclick = () => {
     })
     .to(state, { travel: 1, duration: 10, ease: "none" }, 0)
     .to(canvas, { opacity: 0, duration: 0.5 }, 9.55)
-    .call(() => (scene = room))
-    .to(canvas, { opacity: 1, duration: 1 })
-    .to(state, { angle: tau, duration: 12 }, 10)
-    .to(state, { zoom: 1, duration: 2 })
-    .call(() => (shine.visible = true))
-    .to(lid.position, { y: 1.08, duration: 0.85 })
-    .to(lid.rotation, { z: 0.4, duration: 0.85 }, "<")
-    .call(reveal);
+    .call(decorate)
+    .to(canvas, { opacity: 1, duration: 0.7 });
 };
 mail.onclick = () => {
   mail.classList.add("open");
@@ -668,16 +679,50 @@ $("#close").onclick = () => {
 $("#read").onclick = reveal;
 $("#again").onclick = reset;
 canvas.onpointerdown = (e) => {
-  if (!end.hidden && veil.hidden) {
-    drag = e.clientX;
+  if ((!tools.hidden || !end.hidden) && veil.hidden) {
+    gsap.killTweensOf(state, "angle");
+    drag = { x: e.clientX, y: e.clientY, angle: state.angle };
     canvas.setPointerCapture(e.pointerId);
   }
 };
 canvas.onpointermove = (e) => {
-  if (drag != null) {
-    state.angle -= (e.clientX - drag) * 0.008;
-    drag = e.clientX;
+  if (drag) {
+    state.angle = drag.angle - (e.clientX - drag.x) * 0.008;
+    if (!tools.hidden && Math.abs(e.clientX - drag.x) > 7)
+      walkTo = state.angle - 0.39;
   }
+};
+canvas.onpointerup = (e) => {
+  if (
+    !drag ||
+    tools.hidden ||
+    Math.hypot(drag.x - e.clientX, drag.y - e.clientY) > 7
+  )
+    return;
+  pointer.set(
+    (2 * e.clientX) / innerWidth - 1,
+    1 - (2 * e.clientY) / innerHeight,
+  );
+  ray.setFromCamera(pointer, camera);
+  const hit = ray.intersectObject(target)[0];
+  if (!hit || hit.point.y < 0.6 || hit.point.y > 4.68) {
+    $("#hint").textContent = "Ketuk bagian hijau pohon";
+    return;
+  }
+  const p = hit.point;
+  const heading = Math.atan2(p.x, p.z);
+  walkTo = state.angle + (Math.sin(heading - state.angle) > 0 ? 0.39 : -0.39);
+  if (items.some((item) => item.position.distanceTo(p) < 0.27)) {
+    $("#hint").textContent = "Pilih cabang yang masih kosong";
+    return;
+  }
+  place(p, choice);
+  if (timer) chime(72 + choice * 3);
+  gsap.fromTo(
+    state,
+    { reach: 1.9 },
+    { reach: 0, duration: 0.9, overwrite: "auto" },
+  );
 };
 canvas.onlostpointercapture = () => (drag = null);
 let last = 0;
@@ -688,42 +733,54 @@ renderer.setAnimationLoop((ms) => {
   const { travel: t, angle: a, zoom: q } = state,
     aspect = camera.aspect;
   if (scene === outside) {
-    const descend = smooth(t, 0.24, 0.7),
-      arrive = smooth(t, 0.51, 0.79),
-      open = smooth(t, 0.77, 0.94);
+    const ride = smooth(t, 0.02, 0.55),
+      step = smooth(t, 0.55, 0.66),
+      walk = smooth(t, 0.66, 0.91),
+      open = smooth(t, 0.78, 0.9);
     const f = Math.min(1, 1672 / 941 / aspect);
     camera.fov = (2 * Math.atan(0.445 * f) * 180) / pi;
     camera.updateProjectionMatrix();
     const z =
       11.22 -
-      2.25 * descend -
-      4.25 * smooth(t, 0.65, 0.91) -
-      3.42 * smooth(t, 0.89, 1);
-    const cy = Math.max(-5 + 0.445 * z * f, -2.5 * smooth(t, 0.36, 0.9));
-    camera.position.set(-0.032 * arrive, cy, z);
-    camera.lookAt(camera.position.x, cy, 0);
+      5.32 * smooth(t, 0, 0.31) -
+      1.95 * smooth(t, 0.48, 0.74) -
+      2.84 * smooth(t, 0.8, 1) +
+      Math.max(0, 1 - aspect) *
+        3.5 *
+        smooth(t, 0.12, 0.3) *
+        (1 - smooth(t, 0.52, 0.75));
+    const x = (-1.36 + ride * 0.67) * smooth(t, 0, 0.28) * (1 - walk);
+    camera.position.set(x, -2.35 * smooth(t, 0, 0.28) - 0.12 * walk, z);
+    camera.lookAt(x, -2.66 * smooth(t, 0, 0.28) + 0.19 * walk, 1.4);
     hinge.rotation.y = -1.53 * open;
     hinge.visible = light.visible = spill.visible = open > 0;
     spill.material.opacity = open;
-    const turn = smooth(t, 0.28, 0.57),
-      side = smooth(t, 0.58, 0.76);
-    const depth = 3.2 - 0.98 * arrive;
-    const width = (z - depth) * 0.89 * f * aspect;
-    const scale = Math.min(0.53, width * 0.104);
-    sleigh.visible = t > 0 && t < 0.91;
-    sleigh.rotation.y = 1.35 * turn - 0.91 * side;
-    sleigh.rotation.z = -0.25 * sin(pi * descend);
+    sleigh.visible = t > 0;
+    sleigh.scale.setScalar(0.54);
+    const depart = smooth(t, 0.66, 0.9);
     sleigh.position.set(
-      width * (-0.95 + 1.07 * smooth(t, 0, 0.37) - 0.12 * turn) - 1.53 * side,
-      (1 - descend) * (1.4 * f + 0.1 * sin(time * 4)) +
-        descend * (-3.44 + scale * 0.46),
-      depth,
+      -5.1 + 5.22 * ride + 4.5 * depart,
+      -3.22,
+      2.64 - 1.28 * ride,
     );
-    sleigh.scale.setScalar(scale);
-    legs.forEach(
-      ([o, b]) => (o.rotation.z = b * sin(time * 9) * 0.52 * (1 - arrive)),
+    sleigh.rotation.y = 0.29;
+    riderShadow.position.set(sleigh.position.x, -3.201, sleigh.position.z);
+    riderShadow.rotation.z = 0.29;
+    riderShadow.visible = sleigh.visible;
+    const seat = sleigh.localToWorld(new T.Vector3(-2.12, 0.16, 0));
+    girl.visible = t > 0 && t < 0.935;
+    girl.scale.setScalar(0.54);
+    girl.position.set(
+      (seat.x - 4.5 * depart + 0.2 * step) * (1 - walk),
+      seat.y - 0.086 * step + 0.26 * sin(step * pi),
+      (seat.z - 0.68 * step) * (1 - walk) + 0.1 * walk,
     );
+    girl.rotation.y = 1.26 + 1.88 * step;
+    pose(time, Math.min(1, ride * 7) * (1 - smooth(t, 0.46, 0.55)), t < 0.59);
+    if (t > 0.65)
+      pose(time, Math.min(1, depart * 10), false, 0, Math.sin(pi * walk));
     for (let i = 1; i < xyz.length; i += 3) {
+      xyz[i - 1] += dt * 0.17 * sin(time + i);
       xyz[i] -= dt * (0.7 + (i % 5) * 0.17);
       if (xyz[i] < -6) xyz[i] = 6;
     }
@@ -733,8 +790,11 @@ renderer.setAnimationLoop((ms) => {
     camera.fov =
       (2 *
         Math.atan(
-          (Math.max(0.55, 0.375 / aspect) *
-            (1 - 0.18 * sin(a / 2) ** 2 * (1 - q)) *
+          (Math.max(
+            tools.hidden ? 0.55 : 0.699,
+            (tools.hidden ? 0.375 : 0.49) / aspect,
+          ) *
+            (1 - (tools.hidden ? 0.18 : 0) * sin(a / 2) ** 2 * (1 - q)) *
             5.55) /
             (dist + q * 1.85),
         ) *
@@ -746,16 +806,25 @@ renderer.setAnimationLoop((ms) => {
       2.75 + 0.36 * sin(a) - q * 1.22,
       cos(a) * dist,
     );
-    camera.lookAt(0, 2.75 - 1.96 * q, q * 2.3);
+    camera.lookAt(0, (tools.hidden ? 2.75 : 2.15) - 1.96 * q, q * 2.3);
     star.rotation.y = a;
     bulbs.forEach(
       (bulb, i) =>
         (bulb.material.opacity = 0.72 + 0.28 * sin(time * 2 + i * 17)),
     );
-    flames.forEach((f, i) => {
-      f.scale.y = 0.68 + 0.36 * sin(time * 6 + i) + 0.21 * cos(time * 11 + i);
-      f.position.y = f.scale.y * 0.5;
-    });
+    const delta = Math.atan2(
+      sin(walkTo - state.walk),
+      cos(walkTo - state.walk),
+    );
+    state.walk += Math.sign(delta) * Math.min(Math.abs(delta), dt * 1.75);
+    girl.position.set(2.82 * sin(state.walk), 0.046, 2.82 * cos(state.walk));
+    girl.rotation.y =
+      state.walk + pi + (Math.abs(delta) > 0.05 ? -Math.sign(delta) * 1.28 : 0);
+    girl.visible =
+      q < 0.15 && (!tools.hidden || Math.cos(state.walk - a) < 0.76);
+    girlShadow.visible = girl.visible;
+    girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
+    pose(time, Math.min(1, Math.abs(delta) * 8), false, state.reach);
   }
   renderer.render(scene, camera);
 });

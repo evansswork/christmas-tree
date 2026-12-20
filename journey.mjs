@@ -10,6 +10,7 @@ async function shot(id) {
 }
 await p.click("#start");
 for (let i = 6; i < 11; i++) await shot(i);
+await p.click("#finish", { timeout: 45000 });
 await p.locator("#mail").waitFor({ timeout: 45000 });
 await p.click("#mail");
 await p.locator("article").waitFor();

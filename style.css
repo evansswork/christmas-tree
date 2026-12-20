@@ -288,3 +288,113 @@ article {
 article {
   border-block: 12px solid #fff5de;
 }
+#tools {
+  position: fixed;
+  bottom: max(3vh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  width: max-content;
+  max-width: 99vw;
+}
+#hint {
+  font-size: 18px;
+  text-shadow: 0 1px 4px #000;
+  color: white;
+  background: #180c07bb;
+  padding: 4px 12px;
+  border-radius: 24px;
+  margin: 0 auto 7px;
+  width: fit-content;
+}
+#palette {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 1vw, 10px);
+  background: #160e0ce6;
+  border: 1px solid #efce8277;
+  border-radius: 48px;
+  padding: 8px;
+  box-shadow: 0 5px 24px #14090077;
+}
+#palette button {
+  padding: 0;
+  height: min(11vw, 44px);
+  width: min(11vw, 44px);
+  border: none;
+  background: none;
+  color: #ffe4b1;
+}
+#palette [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px #ffdd93;
+}
+[data-tone]:before {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 27%, white, transparent 20%),
+    radial-gradient(circle at 40% 40%, var(--tone, #ff173f), #160a09 102%);
+  box-shadow:
+    inset 0 0 1px white,
+    0 2px 4px #000;
+}
+[data-tone]:nth-child(2) {
+  --tone: #ffce42;
+}
+[data-tone]:nth-child(3) {
+  --tone: #fffef3;
+}
+[data-tone]:nth-child(4) {
+  --tone: #4abfff;
+}
+[data-tone]:nth-child(4):before {
+  border-radius: 3px;
+  transform: rotate(45deg) scale(0.8);
+}
+#palette #undo {
+  font-size: 25px;
+}
+#undo:disabled {
+  opacity: 0.35;
+}
+#palette #finish {
+  padding: 0 12px;
+  width: auto;
+  background: #ffe1a3;
+  color: #402210;
+  font: bold clamp(14px, 4vw, 18px) "Cormorant Garamond";
+}
+#walk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+#walk button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  line-height: 28px;
+  font-size: 28px;
+  background: #20150dd9;
+}
+#hint {
+  margin: 0;
+  font-size: clamp(14px, 4.3vw, 18px);
+  max-width: 70vw;
+  padding: 7px 10px;
+}
+@media (max-height: 480px) {
+  #walk {
+    position: fixed;
+    top: 0;
+    left: 0;
+    transform: translateY(-120%);
+  }
+}
