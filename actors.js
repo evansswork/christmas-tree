@@ -79,6 +79,11 @@ export function actors({ outside, add, group, box, ball, mesh, warm }) {
   ball(girl, cream, 0, 1.147, 0, 0.243, 0.091, 0.211);
   for (let i = 0; i < 4; i++)
     ball(girl, warm, 0, 0.65 + i * 0.113, 0.21 - i * 0.014, 0.019);
+  // Pivot the coat, head and arms at the hips without tipping the boots.
+  const torso = group(girl, 0, 0.65, 0);
+  for (const part of [...girl.children]) {
+    if (part !== torso && !boots.includes(part)) torso.attach(part);
+  }
   const sleigh = group(outside),
     horse = group(sleigh, 1.11, 0, 0),
     feet = [];
@@ -175,7 +180,19 @@ export function actors({ outside, add, group, box, ball, mesh, warm }) {
   box(sleigh, coat, -2.61, 0.757, 0, 0.183, 0.81, 1.14);
   box(sleigh, cream, -2.27, 0.665, 0, 0.61, 0.22, 1.04);
   box(sleigh, coat, -0.82, 0.67, 0, 0.16, 0.52, 1.12);
-  function pose(time, walking, seated, reach = 0, stride = walking) {
+  function pose(
+    time,
+    walking,
+    seated,
+    reach = 0,
+    stride = walking,
+    bend = 0,
+    lift = 0,
+  ) {
+    torso.rotation.x = bend * 0.99;
+    head.rotation.x = bend * 0.26;
+    torso.position.z = -0.105 * bend;
+    torso.position.y = 0.65 - 0.055 * bend;
     feet.forEach(({ leg, shin, phase }) => {
       leg.rotation.z = Math.sin(time * 10) * walking * phase * 0.42;
       shin.rotation.z =
@@ -185,7 +202,9 @@ export function actors({ outside, add, group, box, ball, mesh, warm }) {
     boots.forEach((b, i) => {
       const wave = (i ? 1 : -1) * Math.sin(time * 9) * stride;
       b.rotation.x = seated ? -1.18 : wave * 0.52;
-      arms[i].rotation.x = seated ? -1.2 : wave * -0.48 - (i ? reach : 0);
+      arms[i].rotation.x = seated
+        ? -1.2
+        : wave * -0.48 - (i ? reach : 0) - bend * (1.25 + lift * 1.08);
     });
   }
   return { girl, sleigh, pose };

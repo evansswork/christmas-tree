@@ -16,6 +16,17 @@
       <button id="skip" hidden>Lewati　»</button
       ><button id="music" aria-label="Musik" aria-pressed="false">♫</button>
     </div>
+    <div id="nav" hidden>
+      <div id="guide" role="status">Tahan ↑ untuk berjalan</div>
+      <div id="pad">
+        <button data-step="w" aria-label="Maju">↑</button>
+        <button data-step="a" aria-label="Kiri">←</button>
+        <button data-step="s" aria-label="Mundur">↓</button>
+        <button data-step="d" aria-label="Kanan">→</button>
+      </div>
+      <button id="door" hidden>Buka pintu</button>
+    </div>
+    <button id="action" hidden></button>
     <div id="tools" hidden>
       <div id="walk">
         <button id="left" aria-label="Jalan ke kiri">‹</button>
@@ -31,6 +42,30 @@
           aria-label="Kristal biru"
           aria-pressed="false"
         ></button>
+        <button data-tone aria-label="Bintang emas" aria-pressed="false">
+          ★
+        </button>
+        <button data-tone aria-label="Salju" aria-pressed="false">❄</button>
+        <button data-tone aria-label="Tongkat permen" aria-pressed="false">
+          <svg viewBox="0 0 36 36" width="32" height="32">
+            <path
+              id="cane"
+              d="M10 32 L20 9 A6 6 0 0 1 31 14"
+              fill="none"
+              stroke="white"
+              stroke-width="6"
+              stroke-linecap="round"
+            />
+            <use
+              href="#cane"
+              stroke-dasharray="0.1 10"
+              style="
+                filter: sepia(1) saturate(20) brightness(0.69)
+                  hue-rotate(305deg);
+              "
+            />
+          </svg>
+        </button>
         <button id="undo" aria-label="Batalkan">↶</button>
         <button id="finish">Selesai</button>
       </div>

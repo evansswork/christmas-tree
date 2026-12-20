@@ -405,3 +405,140 @@ article {
 .loading #start:disabled {
   cursor: progress;
 }
+#nav,
+#action {
+  position: fixed;
+  bottom: max(4vh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 96vw;
+  text-align: center;
+}
+#nav {
+  width: 94vw;
+  pointer-events: none;
+}
+#nav button {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #100e15cd;
+}
+#guide {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 7px 14px;
+  background: #130c0bd9;
+  border-radius: 22px;
+  font-size: 17px;
+}
+#pad {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  gap: 4px;
+  width: max-content;
+}
+#pad button {
+  padding: 0;
+  height: 48px;
+  font-size: 25px;
+}
+#pad button:first-child {
+  grid-column: 2;
+}
+#pad button:nth-child(2) {
+  grid-column: 1;
+}
+#pad button:active,
+#nav #door,
+#action {
+  background: #ffe4ab;
+  color: #421b0a;
+  box-shadow: 0 4px 20px #190a0380;
+}
+#door {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+}
+#palette [data-tone]:nth-child(n + 5):before {
+  display: none;
+}
+#palette [data-tone]:nth-child(5) {
+  font-size: 28px;
+  color: #ffca57;
+}
+#palette [data-tone]:nth-child(6) {
+  font-size: 28px;
+  color: #ceeeff;
+}
+#palette svg {
+  vertical-align: middle;
+}
+@media (max-width: 680px) {
+  #guide {
+    bottom: 110px;
+    font-size: 16px;
+  }
+  #palette {
+    border-radius: 25px;
+    padding: 5px;
+    gap: 1px;
+  }
+  #palette button {
+    width: min(9.4vw, 42px);
+    height: min(9.4vw, 42px);
+  }
+  #palette #finish {
+    position: absolute;
+    bottom: calc(100% + 54px);
+    right: 0;
+    padding: 0 12px;
+  }
+  #tools {
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #pad {
+    grid-template-columns: repeat(3, 44px);
+  }
+  #pad button {
+    height: 44px;
+  }
+}
+@media (max-width: 680px) and (min-height: 481px) {
+  #guide {
+    bottom: unset;
+    top: calc(-100dvh + 100% + 15vh);
+  }
+  #palette #finish {
+    bottom: unset;
+    top: calc(10px - 100dvh + 100% + 18px);
+    right: unset;
+    left: 0;
+  }
+}
+@media (max-height: 480px) {
+  #guide {
+    left: 0;
+    transform: none;
+    bottom: unset;
+    top: calc(18px - 96dvh + 100%);
+  }
+  #palette #finish {
+    position: static;
+  }
+  #palette button {
+    width: min(8.6vw, 36px);
+    height: min(8.6vw, 36px);
+  }
+  #walk {
+    left: 50%;
+    transform: translate(-50%, -110%);
+    width: max-content;
+  }
+}

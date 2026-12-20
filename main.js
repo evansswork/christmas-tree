@@ -1,3 +1,4 @@
+import { startWalk, stepWalk, stopWalk } from "./navigation.js";
 import { actors } from "./actors";
 import "./style.css";
 import * as T from "three";
@@ -521,17 +522,27 @@ const star = add(
   0,
 );
 const starGlow = glow(room, 0, 5.23, 0.14, 1.85, 0xffad36);
-function gift(parent, x, z, s, c) {
+function gift(parent, x, z, s, c, special = false) {
   contact(x, z, s * 2.45);
   const p = group(parent, x, 0.04, z);
-  p.rotation.y = r() - 0.5;
-  box(p, c, 0, s * 0.4, 0, s, s * 0.8, s);
+  p.rotation.y = special ? 0 : r() - 0.5;
+  if (special) {
+    box(p, c, 0, 0.03, 0, s, 0.06, s);
+    box(p, 0x671421, 0, 0.42, 0, s - 0.03, 0.055, s - 0.03);
+    for (const sign of [-1, 1]) {
+      box(p, c, 0, s * 0.4, (sign * (s - 0.03)) / 2, s, s * 0.8, 0.03);
+      box(p, c, (sign * (s - 0.03)) / 2, s * 0.4, 0, 0.03, s * 0.8, s);
+    }
+  } else box(p, c, 0, s * 0.4, 0, s, s * 0.8, s);
   const lid = group(p, 0, s * 0.83, 0);
   box(lid, c, 0, 0, 0, s * 1.05, 0.13, s * 1.05);
   for (let i = 0; i < 2; i++) {
     const wrap = group(p);
     wrap.rotation.y = (i * pi) / 2;
-    box(wrap, gold, 0, s * 0.4, 0, s * 0.135, s * 0.82, s * 1.01);
+    if (special) {
+      for (const sign of [-1, 1])
+        box(wrap, gold, 0, s * 0.4, sign * s * 0.5, 0.102, s * 0.8, 0.012);
+    } else box(wrap, gold, 0, s * 0.4, 0, s * 0.135, s * 0.82, s * 1.01);
     box(lid, gold, 0, 0.07, 0, i ? s * 1.06 : 0.1, 0.02, i ? 0.1 : s * 1.06);
     mesh(
       lid,
@@ -555,9 +566,49 @@ for (let i = 1; i < 13; i++)
     0.46 + r() * 0.36,
     [red, 0xf2d5a2, 0x145134][i % 3],
   );
-const lid = gift(room, 0, 2.3, 0.72, red),
-  shine = glow(room, 0, 0.68, 2.34, 2, 0xffbc54);
+const giftZ = 2.87;
+const lid = gift(room, 0, giftZ, 0.8, red, true);
+const pivot = group(lid.parent, 0, 0.664, -0.4);
+pivot.attach(lid);
+const shine = glow(room, 0, 0.7, giftZ, 1.22, 0xffaf48);
 shine.visible = false;
+const envelope = group(room, 0, 0.523, giftZ);
+box(envelope, 0xffe1af, 0, 0, 0, 0.63, 0.03, 0.401);
+const flap = new T.BufferGeometry();
+flap.setAttribute(
+  "position",
+  new T.Float32BufferAttribute(
+    [-0.315, 0.018, -0.2, 0.315, 0.018, -0.2, 0, 0.018, 0.07],
+    3,
+  ),
+);
+add(
+  envelope,
+  new T.Mesh(
+    flap,
+    new T.MeshBasicMaterial({ color: 0xfff4d9, side: T.DoubleSide }),
+  ),
+);
+ball(envelope, red, 0, 0.027, 0.063, 0.054, 0.017, 0.054);
+mesh(
+  envelope,
+  star.geometry,
+  gold,
+  0,
+  0.046,
+  0.063,
+  0.086,
+  0.086,
+  0.02,
+).rotation.x = -pi / 2;
+const action = $("#action");
+function resetGift() {
+  pivot.rotation.x = 0;
+  envelope.visible = true;
+  envelope.position.set(0, 0.523, giftZ);
+  envelope.rotation.x = 0;
+  action.hidden = true;
+}
 batch(decor);
 const intro = $("#intro"),
   skip = $("#skip"),
@@ -612,17 +663,31 @@ let state = {},
   drag;
 function reset() {
   timeline?.kill();
-  state = { travel: 0, angle: 0, zoom: 0 };
+  gsap.killTweensOf([state, pivot.rotation]);
+  stopWalk();
+  state = {
+    travel: 0,
+    angle: 0,
+    zoom: 0,
+    depart: 0,
+    door: 0,
+    offset: 0,
+    stride: 0,
+    facing: 0,
+    bend: 0,
+    lift: 0,
+    inspect: 0,
+  };
+  resetGift();
   scene = outside;
   outside.add(girl);
   girl.visible = false;
   star.visible = starGlow.visible = false;
   girlShadow.visible = false;
-  items.splice(0).forEach((item) => item.removeFromParent());
+  items.splice(0).forEach(removeItem);
   tools.hidden = true;
   canvas.style.opacity = 1;
-  lid.position.y = 0.72 * 0.83;
-  lid.rotation.z = 0;
+
   shine.visible = false;
   intro.hidden = false;
   skip.hidden = end.hidden = veil.hidden = true;
@@ -663,19 +728,62 @@ const choices = [
   }),
 ];
 const ornamentGeometry = new T.OctahedronGeometry(0.19);
+function removeItem(item) {
+  gsap.killTweensOf(item.scale);
+  item.removeFromParent();
+  item.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.isSprite) o.material.dispose();
+  });
+}
 function updateCount() {
   $("#undo").disabled = !items.length;
   $("#finish").textContent = items.length ? "Selesai ✦" : "Hias otomatis";
   $("#hint").textContent = items.length
     ? items.length + " hiasan · Geser untuk memutar"
-    : "Pilih warna, lalu ketuk pohon";
+    : "Pilih hiasan, lalu ketuk pohon";
 }
 function place(point, index) {
   const item = group(room, point.x, point.y, point.z);
-  if (index === 3)
+  item.rotation.y = Math.atan2(point.x, point.z);
+  if (index === 4) {
+    mesh(item, star.geometry, gold, 0, 0, 0, 0.52, 0.52, 0.52);
+    glow(item, 0, 0, 0.065, 0.56, 0xffc255);
+  } else if (index === 5) {
+    for (let i = 0; i < 6; i++) {
+      const branch = group(item);
+      branch.rotation.z = (i * pi) / 3;
+      box(branch, white, 0, 0.112, 0, 0.025, 0.223, 0.032);
+      for (const sign of [-1, 1])
+        box(
+          branch,
+          white,
+          sign * 0.033,
+          0.15,
+          0,
+          0.021,
+          0.092,
+          0.029,
+        ).rotation.z = -sign * 0.78;
+    }
+  } else if (index === 6) {
+    item.rotation.z = -0.32;
+    for (let i = 0; i < 35; i++) {
+      const arc = (pi * (i - 19)) / 15;
+      ball(
+        item,
+        i % 6 < 3 ? red : white,
+        i < 19 ? -0.075 : -0.075 * cos(arc),
+        i < 19 ? -0.22 + i * 0.019 : 0.141 + 0.075 * sin(arc),
+        0,
+        0.034,
+      );
+    }
+  } else if (index === 3)
     mesh(item, ornamentGeometry, choices[index], 0, 0, 0, 1, 1.27, 1);
   else ball(item, choices[index], 0, 0, 0, 0.168);
-  box(item, gold, 0, 0.177, 0, 0.08, 0.078, 0.08);
+  if (index < 4) box(item, gold, 0, 0.177, 0, 0.08, 0.078, 0.08);
+  if (index >= 5) batch(item);
   items.push(item);
   if (!reduced)
     gsap.from(item.scale, {
@@ -697,10 +805,11 @@ document.querySelectorAll("[data-tone]").forEach(
     }),
 );
 $("#undo").onclick = () => {
-  items.pop()?.removeFromParent();
+  if (items.length) removeItem(items.pop());
   updateCount();
 };
 function decorate() {
+  stopWalk();
   enter();
   room.add(girl);
   girl.scale.setScalar(1.12);
@@ -745,7 +854,7 @@ $("#finish").onclick = () => {
       const a = i * 2.4,
         y = 0.97 + i * 0.106,
         R = (5.17 - y) * 0.46;
-      place(new T.Vector3(sin(a) * R, y, cos(a) * R), i % 4);
+      place(new T.Vector3(sin(a) * R, y, cos(a) * R), i % 7);
     }
   tools.hidden = true;
   star.visible = starGlow.visible = true;
@@ -760,17 +869,58 @@ $("#finish").onclick = () => {
       duration: reduced ? 0 : 7,
     })
     .to(state, { zoom: 1, duration: reduced ? 0 : 1.5 })
-    .call(() => (shine.visible = true))
-    .to(lid.position, { y: 1.08, duration: 0.85 })
-    .to(lid.rotation, { z: 0.4, duration: 0.85 }, "<")
-    .call(reveal);
+    .call(() => promptAction("Buka kado", openGift));
 };
+function promptAction(text, next) {
+  action.textContent = text;
+  action.hidden = false;
+  action.onclick = () => {
+    action.hidden = true;
+    next();
+  };
+  action.focus({ preventScroll: true });
+}
+function openGift() {
+  timeline = gsap
+    .timeline({ defaults: { ease: "sine.inOut" } })
+    .to(state, { bend: 1, duration: reduced ? 0 : 0.83 })
+    .to(pivot.rotation, { x: -1.79, duration: reduced ? 0 : 1.18 })
+    .to(state, { lift: 1, duration: reduced ? 0 : 1.18 }, "<")
+    .call(() => {
+      shine.visible = true;
+      shine.material.opacity = 0.22;
+      if (timer) chime(79);
+    })
+    .to(state, {
+      inspect: 1,
+      bend: 0.55,
+      lift: 0,
+      duration: reduced ? 0 : 1.34,
+    })
+    .call(() => promptAction("Ambil surat", takeLetter));
+}
+function takeLetter() {
+  timeline = gsap
+    .timeline({ defaults: { ease: "power2.inOut" } })
+    .to(envelope.position, {
+      y: 1,
+      z: giftZ + 0.31,
+      duration: reduced ? 0 : 0.88,
+    })
+    .to(envelope.rotation, { x: 0.54, duration: reduced ? 0 : 0.88 }, "<")
+    .call(() => {
+      envelope.visible = false;
+      reveal();
+    });
+}
 reset();
 $("#start").onclick = () => {
   if (!audio) toggle();
   if (reduced) {
     intro.hidden = true;
-    skip.onclick();
+    state.travel = 0.49;
+    skip.hidden = false;
+    startWalk();
     return;
   }
   skip.hidden = false;
@@ -781,8 +931,8 @@ $("#start").onclick = () => {
       duration: 0.8,
       onComplete: () => (intro.hidden = true),
     })
-    .to(state, { travel: 1, duration: 15, ease: "none" }, 0)
-    .call(decorate);
+    .to(state, { travel: 0.49, duration: 7.35, ease: "none" }, 0)
+    .call(startWalk);
 };
 mail.onclick = () => {
   mail.classList.add("open");
@@ -802,8 +952,8 @@ $("#close").onclick = () => {
   end.hidden = false;
   shine.visible = false;
   gsap.to(state, { zoom: 0, duration: reduced ? 0 : 1 });
-  gsap.to(lid.position, { y: 0.72 * 0.83 });
-  gsap.to(lid.rotation, { z: 0 });
+  gsap.to(state, { bend: 0, lift: 0, inspect: 0, duration: reduced ? 0 : 1 });
+  gsap.to(pivot.rotation, { x: 0, duration: reduced ? 0 : 0.9 });
 };
 $("#read").onclick = reveal;
 $("#again").onclick = reset;
@@ -822,6 +972,19 @@ canvas.onpointermove = (e) => {
   }
 };
 canvas.onpointerup = (e) => {
+  if (!action.hidden) {
+    pointer.set(
+      (2 * e.clientX) / innerWidth - 1,
+      1 - (2 * e.clientY) / innerHeight,
+    );
+    ray.setFromCamera(pointer, camera);
+    if (
+      ray.intersectObject(pivot.parent, true).length ||
+      ray.intersectObject(envelope, true).length
+    )
+      action.click();
+    return;
+  }
   if (
     !drag ||
     tools.hidden ||
@@ -866,6 +1029,7 @@ let last = 0;
 renderer.setAnimationLoop((ms) => {
   const time = ms / 1000,
     dt = Math.min(0.06, time - last);
+  stepWalk(state, time - last, decorate);
   last = time;
   const { travel: t, angle: a, zoom: q } = state,
     aspect = camera.aspect;
@@ -879,9 +1043,9 @@ renderer.setAnimationLoop((ms) => {
     const ride = smooth(t, 0.015, 0.405),
       landing = smooth(t, 0.105, 0.365);
     const step = smooth(t, 0.415, 0.49),
-      depart = smooth(t, 0.49, 0.64);
+      depart = smooth(state.depart, 0, 1);
     const walk = smooth(t, 0.49, 0.69),
-      open = smooth(t, 0.52, 0.635);
+      open = smooth(state.door, 0, 1);
     const inside = smooth(t, 0.69, 1),
       approach = smooth(t, 0.4, 0.69);
     const f = Math.min(1, 1672 / 941 / aspect);
@@ -926,23 +1090,27 @@ renderer.setAnimationLoop((ms) => {
     footShadow.visible = t > 0.48 && t < 0.69;
     girl.visible = t > 0;
     if (t < 0.69) {
+      if (girl.parent !== outside) outside.add(girl);
       girl.scale.setScalar(0.54);
       girl.position.set(
-        (seat.x - 5.8 * depart + 0.2 * step) * (1 - walk) - 0.032 * walk,
+        (seat.x - 5.8 * depart + 0.2 * step) * (1 - walk) -
+          0.032 * walk +
+          state.offset,
         seat.y - 0.086 * step + 0.26 * sin(step * pi),
         (seat.z - 0.68 * step) * (1 - walk),
       );
       footShadow.position.set(girl.position.x, -3.208, girl.position.z);
-      girl.rotation.y = 1.26 + 1.88 * step - 0.46 * sin(pi * walk);
+      girl.rotation.y =
+        1.26 + 1.88 * step - 0.46 * sin(pi * walk) + state.facing;
     } else {
       if (girl.parent !== room) room.add(girl);
       girl.scale.setScalar(1.12);
       girl.position.set(
-        -1.072 * inside,
+        -1.072 * inside + state.offset,
         0.046 * inside,
         entryZ + (2.608 - entryZ) * inside,
       );
-      girl.rotation.y = pi - 0.39 * inside;
+      girl.rotation.y = pi - 0.39 * inside + state.facing;
       girlShadow.visible = true;
       girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
       camera.position.set(
@@ -951,7 +1119,7 @@ renderer.setAnimationLoop((ms) => {
         T.MathUtils.lerp(entryZ + 1.65 * ratio, 5.55, inside),
       );
       camera.lookAt(0, camera.position.y - 0.6 * inside, 0);
-      pose(time, 0, false, 0, Math.min(1, (1 - t) * 22));
+      pose(time, 0, false, 0, state.stride);
       if (camera.position.z > entryZ + 0.16) drawThroughDoor(true);
       else renderer.render(room, camera);
       return;
@@ -961,14 +1129,14 @@ renderer.setAnimationLoop((ms) => {
       t < 0.49 ? 1 - smooth(t, 0.36, 0.42) : Math.min(1, depart * 10),
       t < 0.45,
       0,
-      Math.min(1, walk * 8),
+      state.stride,
     );
     if (open > 0) {
       drawThroughDoor();
       return;
     }
   } else {
-    const dist = 5.55 - q * 0.72;
+    const dist = 5.55;
     camera.fov =
       (2 *
         Math.atan(
@@ -988,6 +1156,31 @@ renderer.setAnimationLoop((ms) => {
       cos(a) * dist,
     );
     camera.lookAt(0, (tools.hidden ? 2.51 : 2.15) - 1.64 * q, q * 2.3);
+    if (q > 0) {
+      const v = state.inspect;
+      camera.position.lerp(
+        new T.Vector3(0.65 - 0.61 * v, 1.86 + 0.49 * v, giftZ + 2.3 - 1.16 * v),
+        q,
+      );
+      const aim = new T.Vector3(0, 2.51, 0).lerp(
+        new T.Vector3(
+          -0.26 + 0.26 * v,
+          0.99 - 0.46 * v,
+          giftZ + 0.09 * (1 - v),
+        ),
+        q,
+      );
+      camera.lookAt(aim);
+      camera.fov = T.MathUtils.lerp(
+        camera.fov,
+        (2 *
+          Math.atan(Math.max(0.57 - 0.3 * v, (0.59 - 0.31 * v) / aspect)) *
+          180) /
+          pi,
+        q,
+      );
+      camera.updateProjectionMatrix();
+    }
     star.rotation.y = a;
     bulbs.forEach(
       (bulb, i) =>
@@ -1004,10 +1197,23 @@ renderer.setAnimationLoop((ms) => {
     girl.position.set(2.82 * sin(state.walk), 0.046, 2.82 * cos(state.walk));
     girl.rotation.y =
       state.walk + pi + (Math.abs(delta) > 0.05 ? -Math.sign(delta) * 1.28 : 0);
+    if (q > 0) {
+      girl.position.lerp(new T.Vector3(-0.73, 0.046, giftZ + 0.56), q);
+      girl.rotation.y = T.MathUtils.lerp(girl.rotation.y, 2.13, q);
+    }
     girl.visible = true;
     girlShadow.visible = true;
     girlShadow.position.set(girl.position.x, 0.047, girl.position.z);
-    pose(time, Math.min(1, Math.abs(delta) * 8), false, state.reach);
+    const pace = Math.min(1, Math.abs(delta) * 8) * (1 - q);
+    pose(
+      time,
+      pace,
+      false,
+      state.reach * (1 - q),
+      pace,
+      state.bend,
+      state.lift,
+    );
   }
   renderer.render(scene, camera);
 });

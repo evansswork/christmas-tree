@@ -11,6 +11,10 @@ Model 3D dibuat secara prosedural. Latar chalet menggunakan gambar buatan ImageG
 
 ## Cara bermain
 
-Setelah perjalanan atau tombol Lewati, pilih hiasan dan ketuk cabang. Geser untuk mengitari pohon. Gunakan tombol ‹ dan ›, A/D, atau panah kiri/kanan untuk berjalan. Batalkan dengan ↶. Selesai menyalakan bintang dan membuka hadiah. Jika belum menaruh hiasan, Hias otomatis akan mengisi pohon. Ulangi menghapus hiasan sesi ini.
+Setelah turun dari kereta, tahan W atau ↑ untuk maju. S atau ↓ untuk mundur, A/D atau ←/→ untuk bergeser. Di HP, tahan tombol arah di layar. Mendekati pintu, tekan E atau ketuk Buka pintu. Terus maju ke pohon. Jalur berjalan dibatasi dari kereta ke pohon. Lewati langsung menuju tahap menghias.
+
+Pilih bola, kristal, bintang, kepingan salju, atau tongkat permen. Ketuk cabang, geser untuk memutar pohon, dan gunakan ↶ untuk membatalkan. Selesai menyalakan bintang puncak. Hias otomatis tersedia saat belum ada hiasan pilihan pemain.
+
+Ketuk kotak atau Buka kado. Setelah tutup terbuka, pilih Ambil surat, lalu ketuk segel amplop. Ulangi menghapus hiasan sesi ini.
 
 Aula menggunakan tekstur panorama lokal buatan ImageGen di public/hall.jpg. Foto chalet diproyeksikan ke permukaan berlapis untuk jalur kamera kedatangan.
