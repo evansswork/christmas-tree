@@ -4,6 +4,8 @@ import { centre, createValley } from "./valley.js";
 import { createYard, roam, snowAt } from "./yard.js";
 import { firCard, firGeometry } from "./nature.js";
 import { actors } from "./actors.js";
+import { createHall } from "./hall.js";
+import { createTree } from "./tree.js";
 import "./style.css";
 import * as T from "three";
 import { gsap } from "gsap";
@@ -28,7 +30,7 @@ const outside = new T.Scene(),
   room = new T.Scene(),
   pi = Math.PI,
   tau = 2 * pi,
-  { sin, cos, random: r } = Math;
+  { sin, cos, floor, random: r } = Math;
 let scene = outside;
 function add(parent, obj, x = 0, y = 0, z = 0) {
   parent.add(obj);
@@ -343,12 +345,6 @@ outside.add(
   ),
 );
 room.background = new T.Color(0x32160e);
-const hallLights = [
-  add(room, new T.HemisphereLight(0xffe1b0, 0x986449, 0.9)),
-  add(room, new T.PointLight(0xffb74b, 32), 3.7, 1.1, -3.5),
-  add(room, new T.PointLight(0xffda99, 27), -2, 4, 2),
-  add(room, new T.DirectionalLight(0xffedce, 1.45), 4, 7, 4),
-].map((light) => [light, light.intensity]);
 const decor = group(room),
   gold = new T.MeshStandardMaterial({
     color: 0xffb535,
@@ -363,27 +359,9 @@ const { girl, sleigh, pose } = actors({ outside, add, group, box, ball, mesh, wa
 const fir = firGeometry(5);
 const yard = createYard({ scene: outside, group, box, mesh, glow, add, fir, white });
 const valley = createValley({ glow, group, box, mesh, batch, card: firCard(renderer, fir) });
-// Continuous cylindrical hall with a radial floor and a pitched ceiling.
-const hall = new T.LatheGeometry(
-  [
-    new T.Vector2(0.001, 0),
-    new T.Vector2(17, 0),
-    new T.Vector2(17, 11),
-    new T.Vector2(0.001, 15),
-  ],
-  128,
-);
-const uv = hall.attributes.uv;
-for (let i = 0; i < uv.count; i++)
-  uv.setXY(i, 1 - uv.getX(i), [0, 0.413, 0.9, 1][i % 4]);
-const walls = add(
-  room,
-  new T.Mesh(
-    hall,
-    new T.MeshBasicMaterial({ map: reflections, side: T.DoubleSide }),
-  ),
-);
-walls.rotation.y = 0.55;
+// Framing while dressing the tree: girl, tree and star all stay in view.
+const VIEW = { dist: 6.3, y: 2.8, look: 1.95, half: 0.64, side: 0.46 };
+const hall = createHall({ room, photo: reflections, renderer, add, glow });
 const shadow = texture((c) => {
   const g = c.createRadialGradient(256, 256, 10, 256, 256, 256);
   g.addColorStop(0, "#130502ed");
@@ -401,119 +379,30 @@ function contact(x, z, w) {
   mesh(decor, new T.PlaneGeometry(), shade, x, 0.036, z, w, w, 1).rotation.x =
     -pi / 2;
 }
-contact(0, 0, 5);
+contact(0, 0, 4.4);
 const footShadow = mesh(outside, plane, shade, 0, -3.208, 0, 0.65, 0.36, 1);
 footShadow.rotation.x = -pi / 2;
 const girlShadow = mesh(room, plane, shade, 0, 0.045, 0, 1.23, 0.75, 1);
 girlShadow.rotation.x = -pi / 2;
-for (const [rad, col] of [
-  [2.65, 0x660e16],
-  [2.49, 0xbd8a4f],
-  [2.44, 0x801420],
-  [2.31, 0xc69560],
-  [2.28, 0x651020],
-])
-  mesh(
-    decor,
-    new T.CircleGeometry(rad, 96),
-    col,
-    0,
-    0.015 + (3 - rad) * 0.01,
-    0,
-    1,
-    1,
-    1,
-  ).rotation.x = -pi / 2;
 const tree = group(decor);
 tree.scale.set(1.27, 1.1, 1.27);
-box(tree, 0x482611, 0, 1, 0, 0.32, 2, 0.32);
-const foliage = [],
-  colors = [];
-function needle(x, y, z, a, len, dy, c, width) {
-  const u = sin(a) * width,
-    v = cos(a) * width;
-  foliage.push(
-    x - u,
-    y,
-    z + v,
-    x + u,
-    y,
-    z - v,
-    x + cos(a) * len,
-    y + dy,
-    z + sin(a) * len,
-  );
-  for (let i = 0; i < 3; i++) colors.push(c.r, c.g, c.b);
-}
-const greens = [0x092718, 0x113b23, 0x1e5431, 0x387042, 0x628348].map(
-  (c) => new T.Color(c),
-);
-for (let i = 0; i < 37; i++) {
-  const y = 0.66 + i * 0.104,
-    R = (4.54 - y) * 0.4;
-  for (let j = 0; j < 10 + R * 17; j++) {
-    const a = j * 2.4 + i * 1.82 + r() * 0.2,
-      L = R * (0.81 + r() * 0.35 + 0.123 * sin(i * 1.2));
-    for (let k = 0; k < 14; k++) {
-      const t = k / 14,
-        x = cos(a) * L * t,
-        z = sin(a) * L * t,
-        h = y - 0.26 * t + 0.14 * t ** 4;
-      for (const side of [-1, 1]) {
-        const b = a + side * (0.38 + r() * 0.78),
-          l = (0.12 + 0.18 * R) * (1 - 0.52 * t);
-        const shade = Math.max(
-          0,
-          Math.floor(t * 2.2 + r() * 1.6 + 0.49 * sin(i * 1.2)),
-        );
-        needle(x, h, z, b, l, 0.08, greens[shade], 0.055);
-        for (let n = 0; n < 7; n++) {
-          const f = n / 7;
-          needle(
-            x + cos(b) * l * f,
-            h + 0.08 * f,
-            z + sin(b) * l * f,
-            b + (r() - 0.5) * 2.7,
-            0.045 + r() * 0.098,
-            r() * 0.107,
-            greens[Math.min(4, shade + (r() < 0.22 ? 1 : 0))],
-            0.011,
-          );
-        }
-      }
-    }
-  }
-}
-const geo = new T.BufferGeometry();
-geo.setAttribute("position", new T.Float32BufferAttribute(foliage, 3));
-geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-foliage.length = colors.length = 0;
-const needles = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
-  fairy = [0xffcc73, 0xfff4cd].map((c) => [lit(c), new T.Color(c)]);
-add(tree, new T.Mesh(geo, needles));
 const red = new T.MeshStandardMaterial({
-  envMap: reflections,
   color: 0xcf0615,
   roughness: 0.15,
   metalness: 0.22,
 });
-const bulbs = [];
-for (let i = 0; i < 650; i++) {
-  const t = i / 650,
-    a = t * tau * 12,
-    y = 0.66 + t * 3.72 + 0.08 * sin(5 * a),
-    R = (4.56 - y) * 0.4 + 0.06,
-    x = R * cos(a),
-    z = R * sin(a);
-  if (i % 24 === 0) {
-    const s = (0.061 + r() * 0.071) * (1 - 0.38 * t);
-    ball(tree, [red, gold, red, 0xffebc6][(i / 6) % 4], x, y, z, s);
-    box(tree, gold, x, y + s, z, 0.056, 0.055, 0.056);
-  } else {
-    ball(tree, fairy[i % 3 ? 1 : 0][0], x, y, z, 0.026);
-    if (i % 3 === 0) bulbs.push(glow(tree, x, y, z, 0.37, 0xff9828));
-  }
-}
+const evergreen = group(room);
+evergreen.scale.copy(tree.scale);
+const { lamps, update: lightTree } = createTree({
+  parent: evergreen,
+  trunk: new T.MeshStandardMaterial({ color: 0x3a1e0e, roughness: 1 }),
+});
+lamps.forEach(({ t, x, y, z }, i) => {
+  if (i % 24) return;
+  const s = (0.061 + r() * 0.071) * (1 - 0.38 * t);
+  ball(tree, [red, gold, red, 0xffebc6][(i / 6) % 4], x, y, z, s);
+  box(tree, gold, x, y + s, z, 0.056, 0.055, 0.056);
+});
 const shape = new T.Shape();
 for (let i = 0; i < 10; i++) {
   const a = (i * pi) / 5,
@@ -572,14 +461,27 @@ function gift(parent, x, z, s, c, special = false) {
   }
   return lid;
 }
+// Wrapping papers: candy stripes, little stars, plaid and dots.
+const papers = [
+  ["#8f1020", (c) => { c.fillStyle = "#e9d6b4"; for (let i = -8; i < 16; i++) { c.setTransform(1, 0, -1, 1, i * 64, 0); c.fillRect(0, 0, 14, 512); } }],
+  ["#dcc398", (c) => {
+    c.fillStyle = "#9b1a24";
+    for (let i = 0; i < 32; i++) {
+      c.setTransform(1, 0, 0, 1, (i % 4) * 128 + (i % 8 < 4 ? 32 : 96), floor(i / 4) * 64 + 32);
+      for (let k = 0; k < 4; k++) { c.rotate(pi / 4); c.fillRect(-1.6, -15, 3.2, 30); }
+    }
+  }],
+  ["#123f2b", (c) => {
+    for (const [tint, at, w] of [["#0a2a1bcc", 0, 46], ["#b4232caa", 70, 12], ["#e3c27a99", 92, 4]])
+      for (let i = 0; i < 4; i++) { c.fillStyle = tint; c.fillRect(i * 128 + at, 0, w, 512); c.fillRect(0, i * 128 + at, 512, w); }
+  }],
+  ["#1d3558", (c) => {
+    c.fillStyle = "#e8eef8";
+    for (let i = 0; i < 128; i++) { c.beginPath(); c.arc((i % 8) * 64 + (floor(i / 8) % 2 ? 48 : 16), floor(i / 8) * 32 + 16, i % 3 ? 4 : 7, 0, tau); c.fill(); }
+  }],
+].map(([base, draw]) => new T.MeshStandardMaterial({ roughness: 0.55, map: texture((c) => { c.fillStyle = base; c.fillRect(0, 0, 512, 512); draw(c); }) }));
 for (let i = 1; i < 13; i++)
-  gift(
-    decor,
-    2.04 * sin((i * tau) / 13),
-    2.04 * cos((i * tau) / 13),
-    0.46 + r() * 0.36,
-    [red, 0xf2d5a2, 0x145134][i % 3],
-  );
+  gift(decor, 2.16 * sin((i * tau) / 13), 2.16 * cos((i * tau) / 13), 0.46 + r() * 0.36, papers[(i * 3) % 4]);
 const giftZ = 2.87;
 const lid = gift(room, 0, giftZ, 0.8, red, true);
 const pivot = group(lid.parent, 0, 0.664, -0.4);
@@ -624,6 +526,7 @@ function resetGift() {
   action.hidden = true;
 }
 batch(decor);
+for (const part of [decor, lid.parent, girl]) part.traverse((m) => (m.castShadow = m.receiveShadow = m.isMesh && m.material !== shade));
 const intro = $("#intro"),
   skip = $("#skip"),
   end = $("#end"),
@@ -933,10 +836,10 @@ let choice = 0,
 const choices = [
   red,
   gold,
-  new T.MeshStandardMaterial({ color: 0xfefaf0, envMap: reflections }),
+  new T.MeshStandardMaterial({ color: 0xfefaf0, roughness: 0.2 }),
   new T.MeshStandardMaterial({
     color: 0x2683c9,
-    envMap: reflections,
+    roughness: 0.12,
     metalness: 0.36,
   }),
 ];
@@ -1083,6 +986,9 @@ $("#finish").onclick = () => {
   tools.hidden = true;
   state.finished = true;
   star.visible = starGlow.visible = true;
+  // The star leaves her hands and settles on top.
+  if (!reduced)
+    gsap.from(star.position, { x: girl.position.x * 1.1, y: 1.5, z: girl.position.z * 1.1, duration: 2.2, ease: "power2.inOut" });
   gsap.killTweensOf(state, "angle");
   const start = state.angle;
   const endAngle = Math.ceil(start / tau) * tau;
@@ -1343,7 +1249,7 @@ function renderOutside(time, dt, seconds) {
       walk = smooth(t, 0.49, 0.69),
       approach = smooth(t, 0.4, 0.69),
       inside = smooth(t, 0.69, 1);
-    const insideFov = (2 * Math.atan(Math.max(0.699, 0.49 / camera.aspect)) * 180) / pi;
+    const insideFov = (2 * Math.atan(Math.max(VIEW.half, VIEW.side / camera.aspect)) * 180) / pi;
     if (t >= 0.69) {
       if (girl.parent !== room) room.add(girl);
       girl.scale.setScalar(1.12);
@@ -1355,10 +1261,10 @@ function renderOutside(time, dt, seconds) {
       camera.updateProjectionMatrix();
       camera.position.set(
         0,
-        T.MathUtils.lerp(0.65 * ratio, 2.75, inside),
-        T.MathUtils.lerp(entryZ + 1.65 * ratio, 5.55, inside),
+        T.MathUtils.lerp(0.65 * ratio, VIEW.y, inside),
+        T.MathUtils.lerp(entryZ + 1.65 * ratio, VIEW.dist, inside),
       );
-      camera.lookAt(0, camera.position.y - 0.6 * inside, 0);
+      camera.lookAt(0, camera.position.y - (VIEW.y - VIEW.look) * inside, 0);
       pose(time, 0, false, 0, state.stride);
       if (camera.position.z > entryZ + 0.16) drawThroughDoor(true);
       else renderer.render(room, camera);
@@ -1390,23 +1296,21 @@ renderer.setAnimationLoop((ms) => {
   last = time;
   // Trade resolution for smooth motion on slower devices.
   slow = seconds > 0.03 && seconds < 0.5 ? slow + seconds : Math.max(0, slow - seconds);
-  if (slow > 1.5 && sharpness > 1 && devicePixelRatio > 1) {
-    sharpness = Math.max(1, Math.min(sharpness, devicePixelRatio) - 0.5);
+  if (slow > 1.5) {
+    if (sharpness > 1 && devicePixelRatio > 1) {
+      sharpness = Math.max(1, Math.min(sharpness, devicePixelRatio) - 0.5);
+      resize();
+    } else if (scene === room) hall.mirror.visible = false;
     slow = 0;
-    resize();
   }
   stepEnter(state, seconds, decorate);
   if (wind) {
-    const level = { fly: 0.5, land: 0.35, gust: 0.45, yard: 0.16, title: 0.1 }[state.phase] ?? 0;
+    const level = { fly: 0.5, land: 0.35, gust: 0.45, yard: 0.16, title: 0.1, room: 0.03 }[state.phase] ?? 0;
     wind.gain.value = T.MathUtils.damp(wind.gain.value, level, 2, dt);
   }
   const goal = state.finished ? 1 : Math.min(1, items.length / total);
   state.cheer = T.MathUtils.damp(state.cheer, goal, 3, dt);
   const cheer = state.cheer;
-  walls.material.color.setScalar(0.5 + 0.5 * cheer);
-  needles.color.setScalar(0.5 + 0.5 * cheer);
-  for (const [light, full] of hallLights) light.intensity = full * (0.6 + 0.4 * cheer);
-  for (const [material, full] of fairy) material.color.copy(full).multiplyScalar(0.14 + 0.86 * cheer);
   if (scene === valley.scene) {
     if (state.phase === "fly" && valley.fly(Math.min(seconds, 0.16), axis(), pointerAim())) touchDown();
     pose(time, 1, true);
@@ -1416,21 +1320,25 @@ renderer.setAnimationLoop((ms) => {
     if (state.phase === "fly" && hero.z < -44) say(hero.z > -75 ? "Dekati cahayanya" : "");
     return;
   }
+  // Light climbs the tree, then fills the hall, as ornaments are hung.
+  gold.envMapRotation.copy(hall.turn(camera.aspect));
+  hall.update(time, cheer);
+  lightTree(time, cheer, canvas.height);
   const { angle: a, zoom: q } = state,
     aspect = camera.aspect;
   if (scene === outside) {
     renderOutside(time, dt, seconds);
     return;
   } else {
-    const dist = 5.55;
+    const { dist } = VIEW;
     camera.fov =
       (2 *
         Math.atan(
           (Math.max(
-            tools.hidden ? 0.625 : 0.699,
-            (tools.hidden ? 0.48 : 0.49) / aspect,
+            tools.hidden ? VIEW.half - 0.05 : VIEW.half,
+            VIEW.side / aspect,
           ) *
-            5.55) /
+            dist) /
             (dist + q * 0.72),
         ) *
         180) /
@@ -1438,10 +1346,10 @@ renderer.setAnimationLoop((ms) => {
     camera.updateProjectionMatrix();
     camera.position.set(
       sin(a) * dist,
-      2.75 + 0.14 * sin(a) - q * 1.22,
+      VIEW.y + 0.14 * sin(a) - q * 1.22,
       cos(a) * dist,
     );
-    camera.lookAt(0, (tools.hidden ? 2.51 : 2.15) - 1.64 * q, q * 2.3);
+    camera.lookAt(0, (tools.hidden ? VIEW.look + 0.3 : VIEW.look) * (1 - q) + 0.87 * q, q * 2.3);
     if (q > 0) {
       const v = state.inspect;
       camera.position.lerp(
@@ -1468,13 +1376,7 @@ renderer.setAnimationLoop((ms) => {
       camera.updateProjectionMatrix();
     }
     star.rotation.y = a;
-    // Light climbs the tree as ornaments are hung.
-    bulbs.forEach(
-      (bulb, i) =>
-        (bulb.material.opacity =
-          (0.72 + 0.28 * sin(time * 2 + i * 17)) *
-          smooth(cheer * 1.15, i / bulbs.length, i / bulbs.length + 0.12)),
-    );
+    starGlow.position.set(star.position.x, star.position.y + 0.03, star.position.z + 0.14);
     if (tools.hidden || drag) walkTo = a - (aspect < 0.8 ? 0.29 : 0.39);
     const delta = Math.atan2(
       sin(walkTo - state.walk),

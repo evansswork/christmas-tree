@@ -691,6 +691,7 @@ article :focus-visible {
   }
   #end {
     padding: 0 10px;
+    bottom: max(18px, env(safe-area-inset-bottom));
   }
   #end button {
     padding: 12px 16px;
