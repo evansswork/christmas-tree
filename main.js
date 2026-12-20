@@ -104,103 +104,61 @@ function glow(p, x, y, z, size, color) {
   o.scale.setScalar(size);
   return o;
 }
-outside.background = texture((c) => {
-  const g = c.createLinearGradient(0, 0, 0, 512);
-  ["#030d23", "#102c50", "#6084a1", "#f8b99d"].forEach((v, i) =>
-    g.addColorStop(i / 3, v),
-  );
-  c.fillStyle = g;
-  c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 1200; i++) {
-    c.fillStyle = "rgba(255,255,255," + r() + ")";
-    c.fillRect(r() * 512, r() * 340, r() * 1.1, 0.8);
-  }
-});
-outside.fog = new T.FogExp2(0x597598, 0.022);
-outside.add(new T.HemisphereLight(0xc5dcff, 0x7892bc, 1.45));
-add(outside, new T.DirectionalLight(0xffecda, 1.6), -6, 9, 4);
-const village = group(outside),
-  snow = 0xe1efff,
-  warm = lit(0xffcc73),
-  white = lit(0xfff4cd);
-box(village, snow, 0, -0.22, 0, 120, 0.4, 100);
-for (let i = 0; i < 40; i++)
-  mesh(
-    village,
-    cone,
-    0x8298b8,
-    r() * 100 - 50,
-    0,
-    -30 - r() * 12,
-    9,
-    12 + r() * 14,
-    9,
-  );
-function pine(x, z, h) {
-  for (let j = 0; j < 5; j++) {
-    const w = h * (0.26 - j * 0.04),
-      y = h * (0.28 + 0.14 * j);
-    mesh(village, cone, 0x123341, x, y, z, w, h * 0.39, w);
-    mesh(
-      village,
-      cone,
-      snow,
-      x,
-      y + h * 0.045,
-      z,
-      w * 0.95,
-      h * 0.34,
-      w * 0.95,
-    );
-  }
-}
-for (let i = 0; i < 235; i++) {
-  const x = (r() - 0.5) * 64,
-    z = r() * 42 - 27;
-  if (Math.abs(x) > 5 || z < -5) pine(x, z, 2 + r() * 6);
-}
-function house(x, z, s) {
-  const h = group(village, x, 0, z);
-  h.scale.setScalar(s);
-  box(h, 0x613729, 0, 1.6, 0, 7, 3.2, 5);
-  for (let i = 0; i < 15; i++)
-    box(h, 0x784631, 0, 0.1 + i * 0.21, 2.5, 7, 0.19, 0.11);
-  for (const a of [-1, 1]) {
-    box(h, snow, a * 1.86, 4, 0, 4.55, 0.28, 6).rotation.z = -a * 0.51;
-    for (let i = 0; i < 10; i++)
-      ball(h, white, a * (0.2 + i * 0.38), 4.82 - i * 0.21, 3, 0.048);
-  }
-  for (let i = 0; i < 12; i++)
-    box(h, 0x593528, 0, 3.2 + 0.15 * i, 0, 6.9 - i * 0.56, 0.17, 5);
-  for (const a of [-2.55, 0, 2.55]) {
-    box(h, 0x371917, a, 1.75, 2.59, 1.95, 2, 0.1);
-    box(h, warm, a, 1.75, 2.66, 1.75, 1.82, 0.08);
-    if (a) {
-      box(h, 0x391a10, a, 1.75, 2.72, 0.08, 1.88, 0.1);
-      box(h, 0x391a10, a, 1.75, 2.72, 1.8, 0.08, 0.1);
-    }
-    glow(h, a, 1.75, 2.9, 3.6, 0xff9a39);
-  }
-  box(h, 0x652f23, 2.3, 4.4, 0, 0.63, 2, 0.7);
-}
-house(0, 0, 1);
-for (let i = 0; i < 18; i++)
-  house((i % 2 ? 1 : -1) * (6 + r() * 14), r() * 16 - 15, 0.45 + r() * 0.5);
-batch(village);
-const moon = ball(outside, lit(0xfff4d6), 0, 0, 0, 1.65);
-moon.material.fog = false;
-glow(moon, 0, 0, 0, 7, 0xffdda0);
+const warm = lit(0xffcc73),
+  white = lit(0xfff4cd),
+  snow = 0xe1efff;
+outside.background = new T.Color(0x06132b);
+outside.add(new T.HemisphereLight(0xadcfff, 0xffc47c, 1.1));
+add(outside, new T.DirectionalLight(0xffd490, 2), -4, 6, -3);
+const chalet = new T.TextureLoader().load("/chalet.jpg");
+chalet.colorSpace = T.SRGBColorSpace;
+const plane = new T.PlaneGeometry();
+mesh(
+  outside,
+  plane,
+  new T.MeshBasicMaterial({ map: chalet }),
+  0,
+  0,
+  0,
+  (10 * 1672) / 941,
+  10,
+  1,
+);
+// Door edges in the chalet photograph, expressed in world units.
+const doorway = group(outside, -0.032, -2.5, 0.012);
+const hinge = group(doorway, -0.45, 0, 0.004);
+const panel = chalet.clone();
+panel.repeat.set(85 / 1672, 131 / 941);
+panel.offset.set(790 / 1672, 171 / 941);
+chalet.onUpdate = () => {
+  panel.needsUpdate = true;
+  chalet.onUpdate = null;
+};
+mesh(
+  hinge,
+  plane,
+  new T.MeshBasicMaterial({ map: panel, side: T.DoubleSide }),
+  0.45,
+  0,
+  0,
+  0.9,
+  1.39,
+  1,
+);
+const light = mesh(doorway, plane, white, 0, 0, 0, 0.9, 1.39, 1);
+const spill = glow(doorway, 0, 0, 0.02, 3, 0xffbe62);
+const smooth = (t, a, b) => T.MathUtils.smoothstep(t, a, b);
 const flakes = new T.BufferGeometry(),
   xyz = new Float32Array(6000);
 for (let i = 0; i < xyz.length; i += 3)
-  xyz.set([r() * 34 - 17, r() * 18, r() * 30 - 10], i);
+  xyz.set([r() * 34 - 17, r() * 12 - 6, r() * 11], i);
 flakes.setAttribute("position", new T.BufferAttribute(xyz, 3));
 outside.add(
   new T.Points(
     flakes,
     new T.PointsMaterial({
       map: halo,
-      size: 0.14,
+      size: 0.055,
       transparent: true,
       depthWrite: false,
     }),
@@ -221,10 +179,18 @@ function rod(p, c, x, y, X, Y, z, w = 0.03) {
 }
 const legs = [];
 for (let i = 0; i < 3; i++) {
-  const deer = group(sleigh, i * 1.65, i * 0.23, 0),
-    fur = 0x623220;
+  const deer = group(sleigh, i * 1.65, i * 0.04, 0),
+    fur = 0x643821;
   ball(deer, fur, 0, 0, 0, 0.47, 0.2, 0.2);
-  rod(deer, fur, 0.31, 0, 0.52, 0.44, 0, 0.21);
+  ball(deer, fur, 0.38, 0.2, 0, 0.145, 0.32, 0.14).rotation.z = -0.45;
+  ball(deer, 0xffeed8, -0.42, 0.07, 0, 0.12, 0.055, 0.065);
+  ball(deer, 0x921414, 0.42, 0.25, 0, 0.16, 0.063, 0.16).rotation.z = -0.45;
+  for (const sign of [-1, 1]) {
+    ball(deer, 0x120900, 0.61, 0.5, 0.125 * sign, 0.025);
+    ball(deer, fur, 0.49, 0.59, 0.11 * sign, 0.065, 0.1, 0.041).rotation.z =
+      0.7;
+    ball(deer, warm, 0.45, 0.26, 0.165 * sign, 0.032);
+  }
   ball(deer, fur, 0.61, 0.45, 0, 0.23, 0.14, 0.14);
   ball(deer, lit(0xff4830), 0.84, 0.44, 0, 0.05);
   for (const a of [-1, 1]) {
@@ -415,6 +381,7 @@ for (const [rad, col] of [
     1,
   ).rotation.x = -pi / 2;
 const tree = group(decor);
+tree.scale.set(1.27, 1.1, 1.27);
 box(tree, 0x482611, 0, 1, 0, 0.32, 2, 0.32);
 const foliage = [],
   colors = [];
@@ -522,10 +489,10 @@ const star = add(
     warm,
   ),
   0,
-  4.73,
+  5.2,
   0,
 );
-glow(room, 0, 4.78, 0.14, 1.85, 0xffad36);
+glow(room, 0, 5.23, 0.14, 1.85, 0xffad36);
 function gift(parent, x, z, s, c) {
   contact(x, z, s * 2.45);
   const p = group(parent, x, 0.04, z);
@@ -555,13 +522,13 @@ function gift(parent, x, z, s, c) {
 for (let i = 1; i < 13; i++)
   gift(
     decor,
-    1.68 * sin((i * tau) / 13),
-    1.68 * cos((i * tau) / 13),
+    2.04 * sin((i * tau) / 13),
+    2.04 * cos((i * tau) / 13),
     0.46 + r() * 0.36,
     [red, 0xf2d5a2, 0x145134][i % 3],
   );
-const lid = gift(room, 0, 1.94, 0.72, red),
-  shine = glow(room, 0, 0.68, 1.98, 2, 0xffbc54);
+const lid = gift(room, 0, 2.3, 0.72, red),
+  shine = glow(room, 0, 0.68, 2.34, 2, 0xffbc54);
 shine.visible = false;
 batch(decor);
 const intro = $("#intro"),
@@ -571,7 +538,8 @@ const intro = $("#intro"),
   mail = $("#mail"),
   paper = $("article"),
   music = $("#music");
-$("em").textContent = $("h2").textContent = letter.to;
+$("em").textContent = "To: " + letter.to;
+$("h2").textContent = "Dear " + letter.to + ",";
 $("p").textContent = letter.body;
 $("footer").textContent = letter.from;
 let audio,
@@ -665,11 +633,11 @@ $("#start").onclick = () => {
       duration: 0.8,
       onComplete: () => (intro.hidden = true),
     })
-    .to(state, { travel: 1, duration: 8 }, 0)
-    .to(canvas, { opacity: 0, duration: 0.5 }, 7.5)
+    .to(state, { travel: 1, duration: 10, ease: "none" }, 0)
+    .to(canvas, { opacity: 0, duration: 0.5 }, 9.55)
     .call(() => (scene = room))
     .to(canvas, { opacity: 1, duration: 1 })
-    .to(state, { angle: tau, duration: 12 }, 8)
+    .to(state, { angle: tau, duration: 12 }, 10)
     .to(state, { zoom: 1, duration: 2 })
     .call(() => (shine.visible = true))
     .to(lid.position, { y: 1.08, duration: 0.85 })
@@ -720,39 +688,65 @@ renderer.setAnimationLoop((ms) => {
   const { travel: t, angle: a, zoom: q } = state,
     aspect = camera.aspect;
   if (scene === outside) {
-    camera.fov = 48;
+    const descend = smooth(t, 0.24, 0.7),
+      arrive = smooth(t, 0.51, 0.79),
+      open = smooth(t, 0.77, 0.94);
+    const f = Math.min(1, 1672 / 941 / aspect);
+    camera.fov = (2 * Math.atan(0.445 * f) * 180) / pi;
     camera.updateProjectionMatrix();
-    const y = 6.8 - 5.05 * t;
-    camera.position.set(0, y, 19 - 15.5 * t);
-    camera.lookAt(0, y + (1 - t) * 3.9, 0);
-    moon.position.set(-9 * Math.min(aspect, 1.6), 19, -12);
-    sleigh.visible = t > 0 && t < 0.74;
+    const z =
+      11.22 -
+      2.25 * descend -
+      4.25 * smooth(t, 0.65, 0.91) -
+      3.42 * smooth(t, 0.89, 1);
+    const cy = Math.max(-5 + 0.445 * z * f, -2.5 * smooth(t, 0.36, 0.9));
+    camera.position.set(-0.032 * arrive, cy, z);
+    camera.lookAt(camera.position.x, cy, 0);
+    hinge.rotation.y = -1.53 * open;
+    hinge.visible = light.visible = spill.visible = open > 0;
+    spill.material.opacity = open;
+    const turn = smooth(t, 0.28, 0.57),
+      side = smooth(t, 0.58, 0.76);
+    const depth = 3.2 - 0.98 * arrive;
+    const width = (z - depth) * 0.89 * f * aspect;
+    const scale = Math.min(0.53, width * 0.104);
+    sleigh.visible = t > 0 && t < 0.91;
+    sleigh.rotation.y = 1.35 * turn - 0.91 * side;
+    sleigh.rotation.z = -0.25 * sin(pi * descend);
     sleigh.position.set(
-      (t * 3.7 - 1.16) * Math.max(aspect, 1) * 8,
-      y + 0.65 + sin(t * 7) * 0.62,
-      camera.position.z - 9 + 6 * t,
+      width * (-0.95 + 1.07 * smooth(t, 0, 0.37) - 0.12 * turn) - 1.53 * side,
+      (1 - descend) * (1.4 * f + 0.1 * sin(time * 4)) +
+        descend * (-3.44 + scale * 0.46),
+      depth,
     );
-    sleigh.scale.setScalar(Math.min(1, aspect * 1.25) * (1 - 0.68 * t));
-    legs.forEach(([o, b]) => (o.rotation.z = b * sin(time * 9) * 0.52));
+    sleigh.scale.setScalar(scale);
+    legs.forEach(
+      ([o, b]) => (o.rotation.z = b * sin(time * 9) * 0.52 * (1 - arrive)),
+    );
     for (let i = 1; i < xyz.length; i += 3) {
       xyz[i] -= dt * (0.7 + (i % 5) * 0.17);
-      if (xyz[i] < 0) xyz[i] = 18;
+      if (xyz[i] < -6) xyz[i] = 6;
     }
     flakes.attributes.position.needsUpdate = true;
   } else {
     const dist = 5.55 - 0.65 * (1 - cos(a)) * 0.5 - q * 1.85;
     camera.fov =
       (2 *
-        Math.atan((Math.max(0.53, 0.37 / aspect) * 5.55) / (dist + q * 1.85)) *
+        Math.atan(
+          (Math.max(0.55, 0.375 / aspect) *
+            (1 - 0.18 * sin(a / 2) ** 2 * (1 - q)) *
+            5.55) /
+            (dist + q * 1.85),
+        ) *
         180) /
       pi;
     camera.updateProjectionMatrix();
     camera.position.set(
       sin(a) * dist,
-      2.48 + 0.26 * sin(a) - q * 0.95,
+      2.75 + 0.36 * sin(a) - q * 1.22,
       cos(a) * dist,
     );
-    camera.lookAt(0, 2.5 - 1.71 * q, q * 1.94);
+    camera.lookAt(0, 2.75 - 1.96 * q, q * 2.3);
     star.rotation.y = a;
     bulbs.forEach(
       (bulb, i) =>

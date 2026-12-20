@@ -7,4 +7,4 @@ Untuk Vercel, impor repositori sebagai proyek Vite dengan perintah `npm run buil
 
 Untuk uji Chromium, jalankan `npx playwright install chromium` sekali. Saat server lokal berjalan pada port 5173, jalankan `npm run smoke`. Hasil tangkapan layar tersimpan di /tmp/xmas*.jpg pada macOS.
 
-Semua model dibuat secara prosedural. Melodi Silent Night disintesis di browser. Font Great Vibes dan Cormorant Garamond dimuat lokal dari Fontsource.
+Model 3D dibuat secara prosedural. Latar chalet menggunakan gambar buatan ImageGen di public/chalet.jpg. Melodi Silent Night disintesis di browser. Font Great Vibes dan Cormorant Garamond dimuat lokal dari Fontsource.
