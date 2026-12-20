@@ -1,5 +1,5 @@
 import * as T from "three";
-import { fbm, noise, seeded, snowNormals } from "./nature.js";
+import { fbm, noise, seeded, snowNormals } from "../models/nature.js";
 const { sin, cos, abs, PI } = Math,
   { smoothstep, clamp, damp } = T.MathUtils;
 export const LENGTH = 400;

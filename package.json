@@ -2,13 +2,12 @@
   "name": "christmas-tree",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run smoke",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "smoke": "node decorate.mjs && node touch.mjs && node journey.mjs && node check.mjs"
+    "smoke": "node tests/decorate.mjs && node tests/touch.mjs && node tests/journey.mjs && node tests/check.mjs"
   },
   "keywords": [],
   "author": "",
@@ -23,5 +22,6 @@
   "devDependencies": {
     "playwright": "^1.66.1",
     "vite": "^8.4.4"
-  }
+  },
+  "private": true
 }

@@ -1,6 +1,6 @@
 import { launch, url } from "./pilot.mjs";
 import assert from "node:assert/strict";
-import letter from "./letter.js";
+import letter from "../src/content/letter.js";
 const browser = await launch();
 const p = await browser.newPage({
   hasTouch: true,

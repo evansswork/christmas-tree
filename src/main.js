@@ -1,16 +1,16 @@
-import { axis, offerDoor, pointerAim, say, setMode, stepEnter, touch } from "./navigation.js";
-import { createLights } from "./lights.js";
-import { centre, createValley } from "./valley.js";
-import { createYard, roam, snowAt } from "./yard.js";
-import { firCard, firGeometry } from "./nature.js";
-import { actors } from "./actors.js";
-import { createHall } from "./hall.js";
-import { createTree } from "./tree.js";
-import { createHome } from "./home.js";
-import "./style.css";
+import { axis, offerDoor, pointerAim, say, setMode, stepEnter, touch } from "./game/navigation.js";
+import { createLights } from "./game/lights.js";
+import { centre, createValley } from "./scenes/valley.js";
+import { createYard, roam, snowAt } from "./scenes/yard.js";
+import { firCard, firGeometry } from "./models/nature.js";
+import { actors } from "./models/actors.js";
+import { createHall } from "./scenes/hall.js";
+import { createTree } from "./models/tree.js";
+import { createHome } from "./game/home.js";
+import "./styles/style.css";
 import * as T from "three";
 import { gsap } from "gsap";
-import letter from "./letter.js";
+import letter from "./content/letter.js";
 const $ = (s) => document.querySelector(s),
   canvas = $("canvas"),
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -138,7 +138,7 @@ const houseLit = { value: 1 },
   pane = lit(0xfff4cd);
 const loader = new T.TextureLoader();
 const [chalet, reflections] = await Promise.all(
-  ["/chalet.webp", "/hall.webp"].map((path) => loader.loadAsync(path)),
+  ["/images/chalet.webp", "/images/hall.webp"].map((path) => loader.loadAsync(path)),
 ).catch((err) => {
   $("#start").textContent = "Gagal memuat · Coba lagi";
   $("#start").disabled = false;

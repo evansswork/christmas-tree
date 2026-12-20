@@ -1,6 +1,6 @@
 import * as T from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { fbm, seeded } from "./nature.js";
+import { fbm, seeded } from "../models/nature.js";
 const { sin, cos, PI, exp } = Math,
   tau = 2 * PI;
 // Height of the panorama's viewpoint, in world units.

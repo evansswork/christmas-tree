@@ -1,13 +1,21 @@
 # Merry Christmas 2026
 
-Gunakan Node.js 24 dan jalankan `npm ci`, lalu `npm run dev`.
-Ganti penerima, isi, tanda tangan, kalimat cahaya, tiga kenangan (`memories`), dan kalimat penutup (`last`) di `letter.js`. Isi surat akan terlihat di berkas publik situs. Hindari informasi rahasia.
+[Mainkan di christmas-tree-k12.vercel.app](https://christmas-tree-k12.vercel.app)
 
-Untuk Vercel, impor repositori sebagai proyek Vite dengan perintah `npm run build` dan direktori keluaran `dist`. Tidak memerlukan variabel lingkungan. Pratinjau lokal hasil build dengan `npm run preview`.
+Permainan Natal 3D dengan Three.js, GSAP, dan Vite. Bawa pulang delapan cahaya, temukan tiga kenangan, lalu hias pohon untuk membuka surat.
 
-Untuk uji Chromium, jalankan `npx playwright install chromium` sekali. Saat server lokal berjalan pada port 5173, jalankan `npm run smoke`. Gunakan variabel `URL` untuk alamat lain. Hasil tangkapan layar tersimpan di /tmp/xmas*.jpg pada macOS.
+## Jalankan secara lokal
 
-Model 3D, lembah, salju, dan hutan dibuat secara prosedural. Latar chalet menggunakan gambar buatan ImageGen di public/chalet.webp. Melodi Silent Night disintesis di browser. Font Great Vibes dan Cormorant Garamond dimuat lokal dari Fontsource.
+Gunakan Node.js 24.
+
+```sh
+npm ci
+npm run dev
+```
+
+## Personalisasi
+
+Edit [src/content/letter.js](src/content/letter.js) untuk mengganti penerima, isi surat, tanda tangan, kalimat cahaya, tiga kenangan (`memories`), dan penutup (`last`). Semua teks ini dapat dibaca publik di repositori dan situs.
 
 ## Cerita dan cara bermain
 
@@ -21,18 +29,35 @@ Angin memadamkan rumah dan menerbangkan delapan cahayanya. Pemain menjemput caha
 
 Lewati langsung menuju tahap menghias. Dengan pengaturan gerak minimal pada perangkat, permainan dimulai dari halaman.
 
-## Struktur
+## Struktur proyek
 
-- `main.js`: alur permainan, rumah, dan kado
-- `hall.js`: aula, perapian, lantai kayu, karpet, dan pencahayaannya
-- `home.js`: jalan bebas di dalam rumah, kamera, dan tiga kenangan
-- `tree.js`: pohon Natal dan lampu hiasnya
-- `valley.js`: lembah dan kendali terbang
-- `yard.js`: salju, lentera, jejak kaki, dan batas jalan
-- `lights.js`: cahaya yang dikumpulkan dan penghitungnya
-- `nature.js`: noise, tekstur salju, dan pohon cemara
-- `actors.js`: gadis, kuda, dan kereta
-- `navigation.js`: masukan papan ketik, sentuh, dan penunjuk
-- `pilot.mjs`: pemain otomatis untuk uji browser
+| Lokasi | Isi |
+| --- | --- |
+| `src/main.js` | Alur permainan, kamera, dan animasi kado |
+| `src/content/` | Surat dan teks personal |
+| `src/game/` | Kontrol, pengumpulan cahaya, dan pencarian kenangan |
+| `src/scenes/` | Lembah, halaman, dan aula |
+| `src/models/` | Karakter, kereta, pohon Natal, dan vegetasi |
+| `src/styles/` | Tampilan antarmuka |
+| `public/images/` | Gambar WebP yang dimuat saat bermain |
+| `assets/originals/` | Berkas sumber JPG untuk pengolahan aset |
+| `tests/` | Skenario Playwright dan kendali pemain otomatis |
 
-Aula menggunakan tekstur panorama lokal buatan ImageGen di public/hall.webp. Berkas asli ada di `art/` dan tidak ikut dikirim ke pengunjung; buat ulang versi web dengan `cwebp -q 80 -m 6 -sharp_yuv art/hall.jpg -o public/hall.webp`. Titik pertemuan dinding dan lantai pada foto itu tercatat di `BASE` dalam `hall.js`; sesuaikan bila gambarnya diganti.
+## Pengujian dan deploy
+
+Dengan server pengembangan berjalan, buka terminal kedua.
+
+```sh
+npx playwright install chromium
+npm test
+```
+
+Tes memakai server pengembangan di port 5173 karena membaca `window.game` yang hanya tersedia saat pengembangan. Atur `URL` untuk port lain. Tangkapan layar disimpan di `/tmp/xmas*.jpg`.
+
+Jalankan `npm run build` untuk membuat `dist/` dan `npm run preview` untuk melihat hasilnya. Vercel memakai preset Vite tanpa variabel lingkungan.
+
+## Aset
+
+Latar chalet dan panorama aula dibuat dengan ImageGen. Untuk mengonversi ulang panorama, jalankan `cwebp -q 80 -m 6 -sharp_yuv assets/originals/hall.jpg -o public/images/hall.webp`. Jika mengganti panorama, sesuaikan batas dinding dan lantai di `BASE` dalam [hall.js](src/scenes/hall.js).
+
+Model 3D dibuat secara prosedural. Browser menyintesis melodi Silent Night. Font Great Vibes dan Cormorant Garamond dimuat lokal dari Fontsource.

@@ -1,5 +1,5 @@
 import * as T from "three";
-import { fbm, noise, seeded, snowNormals } from "./nature.js";
+import { fbm, noise, seeded, snowNormals } from "../models/nature.js";
 const { abs, sin, PI, hypot } = Math,
   { smoothstep, clamp } = T.MathUtils;
 export const GROUND = -3.22;

@@ -1,4 +1,4 @@
-import letter from "./letter.js";
+import letter from "../src/content/letter.js";
 import { launch, url } from "./pilot.mjs";
 import assert from "node:assert/strict";
 const b = await launch();

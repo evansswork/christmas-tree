@@ -12,9 +12,18 @@ export default {
   ],
   // Kalimat sementara: ganti `line` dengan tiga kenangan kalian sendiri.
   memories: [
-    { place: "perapian", line: "Di dekatmu, malam sedingin apa pun terasa hangat." },
-    { place: "jendela", line: "Setiap lihat bulan, aku berharap kamu juga sedang melihatnya." },
-    { place: "sofa", line: "Duduk diam berdua denganmu saja sudah cukup buatku." },
+    {
+      place: "perapian",
+      line: "Di dekatmu, malam sedingin apa pun terasa hangat.",
+    },
+    {
+      place: "jendela",
+      line: "Setiap lihat bulan, aku berharap kamu juga sedang melihatnya.",
+    },
+    {
+      place: "sofa",
+      line: "Duduk diam berdua denganmu saja sudah cukup buatku.",
+    },
   ],
   // Kalimat sementara: penutup di jendela setelah surat dibaca.
   last: "Rumah ini terang karena kamu pulang.",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { explore, fly, launch, roam, url } from "./pilot.mjs";
-import letter from "./letter.js";
+import letter from "../src/content/letter.js";
 const b = await launch();
 const p = await b.newPage({ viewport: { width: 650, height: 420 } });
 p.on("pageerror", (e) => console.log(e.message));
